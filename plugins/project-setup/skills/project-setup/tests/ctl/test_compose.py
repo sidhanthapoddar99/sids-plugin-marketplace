@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -21,6 +22,7 @@ def compose_root(tmp_path: Path) -> Path:
     if version.returncode:
         pytest.skip("Docker Compose unavailable")
     shutil.copytree(TEMPLATE / "docker", tmp_path / "docker")
+    shutil.copytree(TEMPLATE / "apps/database/postgres", tmp_path / "apps/database/postgres")   # names the migration image
     shutil.copy(TEMPLATE / ".env.template", tmp_path / ".env")
     with (tmp_path / ".env").open("a") as handle:
         handle.write("UNDECLARED_SECRET=synthetic-private-sentinel\n")
@@ -88,17 +90,45 @@ def test_ctl_and_raw_compose_mount_the_same_storage(compose_root: Path, base: st
     env_file = compose_root / ".env"
     env_file.write_text(env_file.read_text().replace("\nBASE_DIR=.\n", f"\nBASE_DIR={base}\n"))
     overrides = {"BASE_DIR": shell} if shell else {}
-    through_ctl = render(compose_root, "base", **overrides)["services"]["postgres"]["volumes"][0]["source"]
+    model = render(compose_root, "base", **overrides)
+    through_ctl = model["services"]["postgres"]["volumes"][0]["source"]
+    # Compose cannot name the shared migration image itself: ctl derives it from the Dockerfile.
+    image = {"MIGRATE_IMAGE": model["services"]["migrate"]["image"]}
     raw = subprocess.run(
         ["docker", "compose", "--project-directory", str(compose_root), "--env-file", str(env_file),
          "-f", "docker/compose.base.yaml", "config", "--format", "json"],
-        cwd=compose_root, env={**render_env(compose_root), **overrides}, capture_output=True, text=True, check=False,
+        cwd=compose_root, env={**render_env(compose_root), **overrides, **image}, capture_output=True, text=True,
+        check=False,
     )
     assert raw.returncode == 0, raw.stderr
     direct = json.loads(raw.stdout)["services"]["postgres"]["volumes"][0]["source"]
     home = Path(shell or base) if (shell or base).startswith("/") else compose_root / base
     assert through_ctl == direct == str(Path(os.path.normpath(home)) / "data/postgres/pgdata")
 
+
+
+def test_the_migration_image_is_shared_and_mounts_the_checkouts_migrations(compose_root: Path) -> None:
+    """One image per Dockerfile on the machine, outside REGISTRY and TAG; the SQL comes from the checkout."""
+    migrate = render(compose_root, "base")["services"]["migrate"]
+    assert re.fullmatch(r"sqlx-migrate:\d+\.\d+\.\d+-[0-9a-f]{12}", migrate["image"]), migrate["image"]
+    assert "ghcr.io/example" not in migrate["image"] and ":test" not in migrate["image"]
+    assert migrate["build"]["labels"] == {"ctl.shared": "true"}
+    assert migrate["pull_policy"] == "never"
+    [mount] = migrate["volumes"]
+    assert mount["type"] == "bind" and mount["read_only"] is True
+    assert mount["source"] == str(compose_root / "apps/database/postgres/migrations")
+    assert mount["target"] == "/migrate/migrations"
+    assert mount["bind"]["create_host_path"] is False   # a missing folder fails, never migrates nothing
+
+
+def test_raw_compose_cannot_guess_the_migration_image(compose_root: Path) -> None:
+    raw = subprocess.run(
+        ["docker", "compose", "--project-directory", str(compose_root), "--env-file", str(compose_root / ".env"),
+         "-f", "docker/compose.base.yaml", "config", "--format", "json"],
+        cwd=compose_root, env=render_env(compose_root), capture_output=True, text=True, check=False,
+    )
+    assert raw.returncode != 0
+    assert "ctl names the migration image" in raw.stderr
 
 def test_compose_rejects_blank_storage_before_invoking_docker(tmp_path: Path) -> None:
     marker = tmp_path / "docker-invoked"

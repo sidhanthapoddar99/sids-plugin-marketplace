@@ -33,7 +33,7 @@ test("a slot's first .env is the main tree's with ports + 100 × n and its own s
   expect(line(env, 'POSTGRES_PORT')).toBe('POSTGRES_PORT=5532');
   expect(line(env, 'WEB_APP_PORT')).toBe('WEB_APP_PORT=5273');
   expect(line(env, 'COMPOSE_PROJECT_NAME')).toBe('COMPOSE_PROJECT_NAME=demo-slot-1');
-  // Its own tag, so one slot's migration image never migrates another slot's database.
+  // Its own tag, so two slots that build at once never race on one app image name.
   expect(line(mainEnv(), 'TAG')).toBe('TAG=dev');
   expect(line(env, 'TAG')).toBe('TAG=dev-slot-1');
   expect(line(env, 'ENGINE_URL')).toBe('ENGINE_URL=http://${ENGINE_HOST}:${ENGINE_PORT}');

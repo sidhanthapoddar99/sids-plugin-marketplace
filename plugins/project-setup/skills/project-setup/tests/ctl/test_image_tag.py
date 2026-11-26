@@ -5,8 +5,10 @@ repository with an isolated git configuration. A recording docker shim stores ea
 compose would read from the shell, so a refused build is proven to reach no docker command at all.
 """
 
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -181,3 +183,50 @@ def test_soft_loading_names_a_bad_tag_and_goes_on(tmp_path: Path) -> None:
     assert result.returncode == 0
     assert "reached" in result.stdout
     assert "is not a Docker image tag" in result.stderr
+
+
+# ── the shared migration image: named from its Dockerfile, not from REGISTRY or TAG ──
+
+DOCKERFILE = Path(__file__).resolve().parents[2] / "template/apps/database/postgres/Dockerfile"
+
+
+def with_dockerfile(root: Path, text: str | None = None) -> Path:
+    path = root / "apps/database/postgres/Dockerfile"
+    path.parent.mkdir(parents=True)
+    path.write_text(DOCKERFILE.read_text() if text is None else text)
+    return root
+
+
+def migrate_image(root: Path, body: str = 'printf "%s" "${MIGRATE_IMAGE-}"', **shell: str) -> str:
+    result = run(root, body, **shell)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_the_migration_image_is_named_from_the_sqlx_version_and_the_dockerfiles_hash(tmp_path: Path) -> None:
+    version = re.search(r"^ARG SQLX_VERSION=(\S+)$", DOCKERFILE.read_text(), re.M).group(1)
+    digest = hashlib.sha256(DOCKERFILE.read_bytes()).hexdigest()[:12]
+    root = with_dockerfile(repo(tmp_path, "REGISTRY=example\nTAG=auto\n"))
+    # sourcing the library sets it, so a compose call without require_env (ctl stop, ctl ps) has it too
+    assert migrate_image(root) == f"sqlx-migrate:{version}-{digest}"
+    assert migrate_image(root, 'require_env; printf "%s" "$MIGRATE_IMAGE"') == f"sqlx-migrate:{version}-{digest}"
+
+
+def test_checkouts_with_the_same_dockerfile_share_one_image_and_a_changed_one_gets_its_own(tmp_path: Path) -> None:
+    first = with_dockerfile(repo(tmp_path / "one"))
+    second = with_dockerfile(repo(tmp_path / "two", "REGISTRY=other\nTAG=dev-slot-3\n"))
+    changed = with_dockerfile(repo(tmp_path / "three"), DOCKERFILE.read_text() + "# a project's own change\n")
+    assert migrate_image(first) == migrate_image(second) != migrate_image(changed)
+
+
+def test_a_dockerfile_without_its_version_line_is_an_error(tmp_path: Path) -> None:
+    root = with_dockerfile(repo(tmp_path), DOCKERFILE.read_text().replace("ARG SQLX_VERSION=", "ARG OTHER="))
+    assert migrate_image(root) == ""
+    result = run(root, "require_env; echo reached")
+    assert result.returncode != 0
+    assert "reached" not in result.stdout
+    assert "has no ARG SQLX_VERSION=<version> line" in result.stderr
+
+
+def test_a_checkout_without_the_dockerfile_has_no_migration_image(tmp_path: Path) -> None:
+    assert migrate_image(repo(tmp_path), 'require_env; printf "%s" "${MIGRATE_IMAGE-unset}"') == "unset"

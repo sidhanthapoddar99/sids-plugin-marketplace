@@ -25,8 +25,8 @@ usage() { print_help 'db migrate' 'SQLx PostgreSQL migrations.' \
 Options
   -h, --help      show this help
 
-The SQLx command-line tool runs in the Compose migration container and connects to PostgreSQL
-inside Docker. Production uses the same migration image before starting apps. Changes are forward-only; create a new migration
+The SQLx command-line tool runs in the Compose migration container, reads this checkout's migration
+files and connects to PostgreSQL inside Docker. Production runs the same step before starting apps. Changes are forward-only; create a new migration
 to reverse an earlier change. This command never resets a database."; }
 for arg in "$@"; do is_help "$arg" && { usage; exit 0; }; done
 mode=up; positional=()
@@ -44,7 +44,8 @@ case "$mode" in up|status|check) ;; down) die 'Migrations are forward-only; crea
 require_env; require_docker
 services=$(dc ps --status running --services) || die 'cannot inspect this project database services'
 printf '%s\n' "$services" | grep -qx postgres || die 'PostgreSQL is not running for this project; start the data stack first'
-# migrator <sqlx migrate subcommand…> — run the project's migration image against its database.
+# migrator <sqlx migrate subcommand…> — run the shared migration image against this project's database,
+# with this checkout's migration files mounted (docker/compose.base.yaml, service migrate).
 migrator() {
   local argv=() tty=()
   # Keep build output separate from the report check reads. The explicit return stops a refused
@@ -67,16 +68,24 @@ case "$mode" in
   status) migrator info ;;
   check)
     # A dry run applies no migration; it only creates the empty history table when it is missing. It
-    # fails on an applied migration whose file is gone or changed, and prints "Can apply" for each
-    # pending file. A folder with no file proves nothing, so it fails too. sqlx prints its error on
-    # stdout, so a failed run shows the captured report before ctl's own line, and keeps its exit code.
+    # fails on an applied migration whose file is gone or changed, prints "Can apply" for each pending
+    # file, and prints nothing for a current database. A folder with no file proves nothing, so it
+    # fails too. sqlx prints its error on stdout, so a failed run shows the captured report before
+    # ctl's own line, and keeps its exit code. Any other line fails the check: a sqlx that words its
+    # report differently would otherwise read as current. tests/ctl/test_migration_image.py proves
+    # these three outputs against the real image.
     compgen -G 'apps/database/postgres/migrations/*.sql' >/dev/null \
       || die 'apps/database/postgres/migrations holds no migration, so there is nothing to check'
     report=$(migrator run --dry-run) || {
       rc=$?; [[ -z $report ]] || printf '%s\n' "$report" >&2
       err 'the database history does not match the migration files; see the error above'; exit "$rc"
     }
-    pending=$(printf '%s\n' "$report" | grep '^Can apply' || true)
+    unknown=$(printf '%s\n' "$report" | grep -v -e '^Can apply ' -e '^$' || true)
+    [[ -z $unknown ]] || {
+      printf '%s\n' "$unknown" >&2
+      die 'sqlx migrate run --dry-run printed a line ctl does not recognise, so it cannot tell whether migrations are pending; see the line above'
+    }
+    pending=$(printf '%s\n' "$report" | grep '^Can apply ' || true)
     [[ -z $pending ]] || { printf '%s\n' "$pending" >&2; die 'database migrations are pending; apply them with ctl db migrate up'; }
     ok 'database migrations are current' ;;
 esac

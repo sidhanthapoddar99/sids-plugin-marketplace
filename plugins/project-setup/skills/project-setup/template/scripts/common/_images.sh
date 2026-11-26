@@ -49,6 +49,27 @@ image_tag_label() {
   else printf '%s' "${TAG:-not set}"; fi
 }
 
+# ── the shared migration image ──
+# The migration image holds only the sqlx program, and each run mounts the checkout's migration files.
+# So one image serves every project and worktree on the machine whose Dockerfile is the same, and its
+# name comes from that file, not from REGISTRY or TAG: sqlx-migrate:<SQLX_VERSION>-<first 12 hex digits
+# of the file's SHA-256>. A changed Dockerfile names a new image instead of replacing the one other
+# projects run. Compose reads MIGRATE_IMAGE. Sourcing this file sets it, so every compose call has it;
+# require_env and ctl check run it again to name a fault. A checkout without the Dockerfile has no
+# migration image. A Dockerfile without its ARG SQLX_VERSION line is an error, never a guess.
+MIGRATE_DOCKERFILE=apps/database/postgres/Dockerfile
+migrate_image_resolve() {
+  local file="$CTL_ROOT/$MIGRATE_DOCKERFILE" version hash
+  [[ -f $file ]] || return 0
+  version=$(sed -n 's/^ARG SQLX_VERSION=\([0-9][0-9A-Za-z.-]*\)$/\1/p' "$file" | head -n 1)
+  [[ -n $version ]] || {
+    err "$MIGRATE_DOCKERFILE has no ARG SQLX_VERSION=<version> line, which names the shared migration image; restore the line from the template"
+    return 1; }
+  hash=$(sha256sum < "$file") || { err "sha256sum cannot read $MIGRATE_DOCKERFILE, which names the shared migration image"; return 1; }
+  export MIGRATE_IMAGE="sqlx-migrate:$version-${hash:0:12}"
+}
+migrate_image_resolve 2>/dev/null || true
+
 # ── deploys: the rollback guard and image retention ──
 # A deploy is a ctl up with TAG=auto or a pinned tag. dev, dev-<name> (a slot's dev-slot-<n>), none and
 # an unset TAG are local builds: no guard, no record, no retention. Each deployment keeps one record,
@@ -118,6 +139,17 @@ deploy_guard() {
       *) err "git cannot compare ${target:0:8} with the last deploy ${record:0:8}"; return 1 ;;
     esac
   fi
+  # The schema one-shots read the checkout's files, mounted at run time, not files kept in an image. So
+  # a deploy needs them to be the deployed commit's, or a pinned older tag under a newer checkout would
+  # apply the newer migrations beside the older apps.
+  if (( ${#MIGRATION_PATHS[@]} )); then
+    changed=$(git -C "$CTL_ROOT" diff --name-only "$target" -- "${MIGRATION_PATHS[@]}" \
+      && git -C "$CTL_ROOT" ls-files --others --exclude-standard -- "${MIGRATION_PATHS[@]}") || {
+      err "git cannot compare the checkout's files under ${MIGRATION_PATHS[*]} with ${target:0:8}"; return 1; }
+    [[ -z $changed ]] || {
+      err "TAG=$setting deploys ${target:0:8}, but the checkout's files under ${MIGRATION_PATHS[*]} are not that commit's, and the schema one-shots apply the checkout's files: $(join_sp <<< "$changed"); check out ${target:0:8}, or commit and deploy forward"
+      return 1; }
+  fi
   printf '%s\n' "$target"
 }
 
@@ -138,12 +170,14 @@ deploy_record() {
 # by creation time, of each image ctl builds (the image: of every service with build:), and remove the
 # rest. The tag the deploy runs and every tag a container uses, running or stopped, stay. A local tag
 # (image_tag_local) is neither counted nor removed, because it belongs to the local loop. A repository
-# no built service names is never listed. Retention never fails the deploy: a docker error is a warning.
+# no built service names is never listed, and neither is an image whose build carries the label
+# ctl.shared=true, such as the migration image, because other projects on the machine run it too.
+# Retention never fails the deploy: a docker error is a warning.
 image_retain() {
   local model="$1" image repo listing ref used n
   local -a images=() refs=() newest=() removed=()
   [[ $IMAGE_KEEP =~ ^[1-9][0-9]*$ ]] || { warn "IMAGE_KEEP=$IMAGE_KEEP is not a positive count; no image removed"; return 0; }
-  listing=$(jq -r '[.services[] | select(.build != null) | .image // empty] | unique[]' <<< "$model") || {
+  listing=$(jq -r '[.services[] | select(.build != null and ((.build | objects | .labels // {}) // {})["ctl.shared"] != "true") | .image // empty] | unique[]' <<< "$model") || {
     warn "image retention: jq cannot read the compose model; no image removed"; return 0; }
   mapfile -t images <<< "$listing"
   for image in "${images[@]}"; do

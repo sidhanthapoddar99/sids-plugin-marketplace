@@ -331,6 +331,7 @@ require_env() {
   expand_env_refs || exit 1
   rust_env_apply || exit 1
   image_tag_resolve || exit 1
+  migrate_image_resolve || exit 1
 }
 # rust_env_apply — hand the RUST section of the root .env to Cargo. require_env and the test
 # settings call it, because ctl dev, ctl test and ctl gate start the Cargo commands ctl runs.

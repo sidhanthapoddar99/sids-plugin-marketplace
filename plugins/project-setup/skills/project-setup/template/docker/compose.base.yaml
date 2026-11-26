@@ -216,13 +216,19 @@ services:
         limits: { memory: 2g }
 
   # ── schema, one-shot ──
+  # One image on the machine for every project and worktree with the same Dockerfile: ctl names it from
+  # the file (MIGRATE_IMAGE), and each run mounts this checkout's migrations, so a new one needs no build.
   migrate:
     <<: *oneshot
-    image: ${REGISTRY}/migrate:${TAG}
+    image: ${MIGRATE_IMAGE:?ctl names the migration image; run compose through ctl}
     pull_policy: never
-    build: { context: ./apps/database/postgres }
+    build:
+      context: ./apps/database/postgres
+      labels: { ctl.shared: "true" }            # other projects run it too, so no deploy's retention removes it
     environment:                                # sqlx migrate run applies the pending files, then exits
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    volumes:                                    # a missing folder is an error, never an empty one that migrates nothing
+      - { type: bind, source: ./apps/database/postgres/migrations, target: /migrate/migrations, read_only: true, bind: { create_host_path: false } }
     depends_on:
       postgres: { condition: service_healthy }
 

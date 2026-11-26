@@ -7,10 +7,12 @@
 #   COMPOSE_PROJECT_NAME                 <name>-slot-<n>; an empty one starts from the main tree's
 #                                        folder name, as compose names the main tree's stack
 #   TAG                                  dev-slot-<n>, whatever the main tree's TAG is, so each slot
-#                                        builds and runs its own images: with one shared tag, one
-#                                        slot's migration image could migrate another slot's
-#                                        database. A slot is for development, so it never takes a
-#                                        main tree's auto, none or pinned production name
+#                                        builds and runs its own app images: with one shared tag,
+#                                        two slots that build at once race on one name, and one
+#                                        slot's stack could start the other slot's build. A slot is
+#                                        for development, so it never takes a main tree's auto, none
+#                                        or pinned production name. The migration image is the one
+#                                        exception: it holds no slot's files, so every slot shares it
 # BASE_DIR and the storage paths are copied as they are. They must be relative, so each slot keeps
 # its own data/ and logs/. Later uses of a slot keep its .env; ctl worktree never rewrites one.
 #

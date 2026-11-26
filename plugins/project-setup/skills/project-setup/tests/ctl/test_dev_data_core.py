@@ -341,7 +341,7 @@ def test_core_without_loopback_ports_is_refused_not_restarted(project: Project) 
 
 def started_without_build(project: Project) -> bool:
     ups = project.compose("up")
-    # the only image ctl dev builds is the migration image, which carries this checkout's SQL
+    # the only image ctl dev builds is the shared migration image, which the layer cache answers
     return (len(ups) == 1 and ups[0][-5:] == ["-d", "--no-build", *ENGINES]
             and "docker/compose.m.expose_db.yaml" in ups[0]
             and all(call[-1] == "migrate" for call in project.compose("build")))

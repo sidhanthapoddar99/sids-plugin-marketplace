@@ -290,6 +290,19 @@ def test_check_shows_the_runners_error_and_keeps_its_exit_code(sandbox):
     assert "does not match the migration files" in result.stderr
 
 
+@pytest.mark.parametrize("output", ["Would apply 20261126120000/migrate add projects (0ns)\n",
+                                    "Can apply 1/migrate start (0ns)\nwarning: something new\n"])
+def test_check_fails_on_a_line_it_does_not_recognise_instead_of_calling_it_current(sandbox, output):
+    # a later sqlx that words its dry run differently must fail the check, never pass it
+    sandbox.migration()
+    sandbox.env["MIGRATION_OUTPUT"] = output
+    result = sandbox.run("db", "migrate", "check")
+    assert result.returncode != 0
+    assert "printed a line ctl does not recognise" in result.stderr
+    assert output.splitlines()[-1] in result.stderr
+    assert "database migrations are current" not in result.stdout
+
+
 def test_check_refuses_a_folder_with_no_migration_before_docker(sandbox):
     result = sandbox.run("db", "migrate", "check")
     assert result.returncode != 0

@@ -353,6 +353,11 @@ if (( have_env )); then
   step "image tag (TAG is dev, auto, none, a commit or a version)"
   if image_tag_resolve; then pass "TAG gives the image tag $(image_tag_label)"
   else fail "every ctl verb would stop on TAG (named above)"; fi
+  if [[ -f $MIGRATE_DOCKERFILE ]]; then
+    step "migration image (named from $MIGRATE_DOCKERFILE, shared by every checkout with the same file)"
+    if migrate_image_resolve; then pass "the migration image is $MIGRATE_IMAGE"
+    else fail "every ctl verb that builds or runs the migration image would stop (named above)"; fi
+  fi
   step "rollback (ROLLBACK is off or on)"
   if rollback=$(rollback_setting); then pass "ROLLBACK is $rollback"
   else fail "ctl up and ctl db migrate up would stop on ROLLBACK (named above)"; fi

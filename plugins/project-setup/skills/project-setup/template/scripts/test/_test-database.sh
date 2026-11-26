@@ -6,7 +6,7 @@
 # dev data core, so a stopped, half-migrated or busy dev database cannot fail it, and two worktrees
 # never share test data. A server keeps its data on tmpfs with fsync off, because nothing on it
 # outlives the run. The run migrates the database `test_template` once on each server, with the
-# project's own migration image, and each db suite gets its own copy, `CREATE DATABASE … TEMPLATE
+# migration image and this checkout's migration files, and each db suite gets its own copy, `CREATE DATABASE … TEMPLATE
 # test_template`, which takes milliseconds where a migration takes seconds.
 #
 # Each suite reads DATABASE_URL and TEST_DATABASE_URL (its own database) and the POSTGRES_* parts.
@@ -62,10 +62,12 @@ test_database_sql() {
   docker exec "${TEST_DATABASE_IDS[$1]}" psql -q -v ON_ERROR_STOP=1 -U "$TEST_DATABASE_USER" -d "$2" -c "$3" >/dev/null
 }
 
-# test_database_migrate_one <image> <server> — migrate test_template on one server. The migration
-# container joins the server's own network, so it reaches the server whatever runtime runs Docker.
+# test_database_migrate_one <image> <server> — migrate test_template on one server with this
+# checkout's migration files, mounted read-only as compose mounts them. The migration container joins
+# the server's own network, so it reaches the server whatever runtime runs Docker.
 test_database_migrate_one() {
   docker run --rm --network "container:${TEST_DATABASE_IDS[$2]}" \
+    --mount "type=bind,source=$CTL_ROOT/apps/database/postgres/migrations,target=/migrate/migrations,readonly" \
     -e DATABASE_URL="postgresql://$TEST_DATABASE_USER:$TEST_DATABASE_PASSWORD@127.0.0.1:5432/$TEST_DATABASE_TEMPLATE" \
     "$1" run
 }
@@ -94,7 +96,7 @@ test_database_start() {
   local servers="${1:-1}" image migrate birth deadline index id port
   require_docker; require_tools jq
   image=$(test_database_image postgres) || die "compose names no postgres image yet (a <version> placeholder?) — the test database runs the image the data core runs"
-  migrate=$(test_database_image migrate) || die "compose names no migrate image — the test database is migrated with the project's own migration image"
+  migrate=$(test_database_image migrate) || die "compose names no migrate image — the test database is migrated with the migration image ctl db migrate runs"
   birth=$(process_identity "$$") || die "cannot read this run's process identity for the test database"
   test_database_sweep
   TEST_DATABASE_PASSWORD=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')

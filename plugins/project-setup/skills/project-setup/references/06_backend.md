@@ -62,18 +62,30 @@ Worker count matches the container's CPU limit (`09_production.md`): nine worker
 
 Use SQLx's command-line tool, `sqlx-cli`, for relational database migrations in every project,
 whatever the backends' language. Keep SQL under `apps/database/postgres/migrations/`. The migration
-Dockerfile pins `sqlx-cli` and compiles it into a small image with the SQL files, so development,
-tests and production use the same runner, and the host needs Docker, not a SQLx installation. A Go
-or Python project runs the same image as a Rust one, because the image runs SQL files and links no
-application code. SQLx owns the history table, `_sqlx_migrations`, and its checksums; do not add
-another ledger, ORM migration runner or schema fingerprint protocol.
+Dockerfile pins `sqlx-cli`, compiles it into one self-contained program and puts it alone in an
+empty image of about 11 MB, so development, tests and production use the same runner, and the host
+needs Docker, not a SQLx installation. A Go or Python project runs the same image as a Rust one,
+because the image runs SQL files and links no application code. SQLx owns the history table,
+`_sqlx_migrations`, and its checksums; do not add another ledger, ORM migration runner or schema
+fingerprint protocol.
+
+The image holds no migration. Each run mounts the checkout's `migrations/` folder read-only, so one
+image serves every project and worktree on a machine whose Dockerfile is the same, and a new
+migration needs no build. `ctl` names it from the Dockerfile, `sqlx-migrate:<SQLX_VERSION>-<hash>`,
+not from `REGISTRY` and `TAG`, so a project that changes its Dockerfile gets its own image instead of
+replacing the one other projects run (`MIGRATE_IMAGE`, `scripts/common/_images.sh`). The image's
+build carries the label `ctl.shared=true`, so no deploy's image retention removes it. Because the
+files come from the checkout, a deploy (`TAG=auto` or a pinned tag) refuses to start when the
+checkout's files under `MIGRATION_PATHS` are not the deployed commit's (`09_production.md`).
 
 Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.
-`ctl up` runs it before any application starts, and the applications wait for it to exit 0.
-`ctl dev` runs it through `ctl db migrate up` on every launch, because a running data core can still
-lack the checkout's newest file. `ctl` builds the image from that Dockerfile: the first build on a
-machine compiles `sqlx-cli` and takes a few minutes, and a later build that only adds a file
-compiles nothing.
+`ctl up` runs it before any application starts, and the applications wait for it to exit 0, so a
+failed migration starts no application. `ctl dev` runs it through `ctl db migrate up` on every
+launch, because a running data core can still lack the checkout's newest file. `ctl` builds the
+image from that Dockerfile on the machine that runs it. The first build on a machine downloads the
+Rust image and compiles `sqlx-cli`, about a minute on 8 CPUs with a fast connection, and Docker keeps
+that step, so every later build, in any project with the same Dockerfile, takes seconds. A cleanup
+that removes Docker's build cache brings the first build back.
 
 Use `ctl db migrate new "description"` to create a file named `<UTC timestamp>_<description>.sql`.
 The number before the first `_` is the version: SQLx reads it from the name and applies pending
@@ -132,8 +144,9 @@ Redis uses its config file. Object-store bucket initialization is an application
 a SQL migration. Keep those ownership boundaries explicit instead of routing unrelated storage
 through the migration image.
 
-Template: `template/apps/database/README.md`, `template/apps/database/postgres/Dockerfile`,
-`template/apps/database/postgres/migrations/1_extensions.sql` and `template/scripts/db/migrate.sh`.
+Template: `template/apps/database/README.md`, `template/apps/database/postgres/Dockerfile` and its
+`.dockerignore`, `template/apps/database/postgres/migrations/1_extensions.sql`,
+`template/scripts/db/migrate.sh`, and `migrate_image_resolve` in `template/scripts/common/_images.sh`.
 `2_users.sql` and `3_development_identity.sql` create the users table and the reserved `default`
 user. `14_development-sign-in.md` owns their rules.
 

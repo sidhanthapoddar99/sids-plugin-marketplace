@@ -209,10 +209,13 @@ def retention_repo(root: Path, **options: object) -> dict[str, str]:
             {"tag": "t1", "created": "2026-10-26T10:00:00Z"},
         ],
         "postgres": [{"tag": f"1{n}", "created": f"2026-01-0{n}T00:00:00Z"} for n in range(1, 6)],
+        # the migration image other projects on the machine run too: never listed, never removed
+        "sqlx-migrate": [{"tag": f"0.9.{n}-{n:012x}", "created": f"2026-02-0{n}T00:00:00Z"} for n in range(1, 6)],
     }
     services = {
         "api": {"build": ".", "image": "example/api:current"},
         "web": {"build": ".", "image": "example/web:current"},
+        "tool": {"build": {"context": ".", "labels": {"ctl.shared": "true"}}, "image": "sqlx-migrate:0.9.5-000000000005"},
         "postgres": {"image": "postgres:15"},
     }
     return deploy_repo(root, services, images=images, **options)
@@ -257,6 +260,41 @@ def test_local_builds_make_no_record_and_remove_nothing(tmp_path: Path, tag: str
     assert result.returncode == 0, result.stderr
     assert record(tmp_path).read_text() == "f" * 40 + "\n"
     assert not calls(tmp_path, "image")
+
+
+@pytest.mark.parametrize("change", ["newer commit", "untracked", "modified"])
+def test_a_deploy_refuses_migration_files_that_are_not_the_deployed_commits(tmp_path: Path, change: str) -> None:
+    """The migrate one-shot mounts the checkout's files, so a deploy must stand on its own commit's files."""
+    env = deploy_repo(tmp_path)
+    target = commit(tmp_path, "app")
+    if change == "newer commit":
+        commit(tmp_path, "schema", migration=True)
+        tag, named = target[:8], f"{MIGRATIONS}/2_schema.sql"
+    elif change == "untracked":
+        (tmp_path / MIGRATIONS / "3_draft.sql").write_text("CREATE TABLE draft (id int);\n")
+        tag, named = "auto", f"{MIGRATIONS}/3_draft.sql"
+    else:
+        (tmp_path / MIGRATIONS / "1_start.sql").write_text("CREATE TABLE a (id bigint);\n")
+        tag, named = "auto", f"{MIGRATIONS}/1_start.sql"
+    result = up(env, "--no-build", TAG=tag)
+    assert result.returncode != 0
+    assert f"deploys {target[:8]}, but the checkout's files under apps/database are not that commit's" in result.stderr
+    assert named in result.stderr
+    assert not activated(tmp_path)
+    assert not record(tmp_path).exists()
+    if change == "newer commit":
+        git(tmp_path, "checkout", "-q", target)
+        result = up(env, "--no-build", TAG=tag)
+        assert result.returncode == 0, result.stderr
+        assert activated(tmp_path)
+
+
+def test_a_local_build_runs_the_checkouts_own_migration_files(tmp_path: Path) -> None:
+    env = deploy_repo(tmp_path)
+    (tmp_path / MIGRATIONS / "3_draft.sql").write_text("CREATE TABLE draft (id int);\n")
+    result = up(env, TAG="dev")
+    assert result.returncode == 0, result.stderr
+    assert activated(tmp_path)
 
 
 def migrate(env: dict[str, str], **shell: str) -> subprocess.CompletedProcess[str]:
