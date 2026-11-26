@@ -120,6 +120,6 @@ export type Fixture = ReturnType<typeof fixture>;
 // migrations, docker/ and the root docs.
 export const appFiles = ['apps/example-api-python/app/main.py', 'apps/example-engine-rust/crates/api/src/main.rs',
   'apps/example-multi-web-app/app/src/main.ts', 'apps/example-multi-web-app/docs/src/index.ts',
-  'apps/example-multi-web-app/nginx/nginx.conf.template', 'apps/database/postgres/migrations/V1__start.sql',
+  'apps/example-multi-web-app/nginx/nginx.conf.template', 'apps/database/postgres/migrations/1_start.sql',
   'apps/packages/ui/src/index.ts', 'apps/example-tui-go/main.go', 'docker/compose.base.yaml', 'README.md', 'AGENTS.md',
   '.env.template'];

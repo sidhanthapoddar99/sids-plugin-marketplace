@@ -2,7 +2,7 @@
 
 A new project has no sign-in yet, and an automated test should not have to log in. So the template ships one switch, `AUTH_ENABLED`. With `FALSE`, a backend skips sign-in for a local request and acts as a reserved user named `default`, which a database migration creates. This page calls it the reserved user. With `TRUE`, every request needs a real credential, and every backend refuses the reserved user. Real sign-in can then come later without blocking the work before it.
 
-The safety comes from the rules below, not from the default value: `FALSE` works only on this machine, containers always run `TRUE`, and the reserved user can never hold a credential. Template: `template/.env.template` (AUTHENTICATION), `template/apps/database/postgres/migrations/V2__users.sql` and `V3__development_identity.sql`, `template/apps/example-api-python/app/core/auth.py`, `template/apps/example-engine-rust/crates/common/src/auth_mode.rs` and `crates/auth/src/identity.rs`.
+The safety comes from the rules below, not from the default value: `FALSE` works only on this machine, containers always run `TRUE`, and the reserved user can never hold a credential. Template: `template/.env.template` (AUTHENTICATION), `template/apps/database/postgres/migrations/2_users.sql` and `3_development_identity.sql`, `template/apps/example-api-python/app/core/auth.py`, `template/apps/example-engine-rust/crates/common/src/auth_mode.rs` and `crates/auth/src/identity.rs`.
 
 ## The switch
 
@@ -12,7 +12,7 @@ The safety comes from the rules below, not from the default value: `FALSE` works
 
 # Sign-in
 # Read by every backend's loader; the browser never sees it. TRUE requires sign-in.
-# FALSE: a local request with no credential acts as the reserved `default` user (V3 migration).
+# FALSE: a local request with no credential acts as the reserved `default` user (migration 3).
 # Backends refuse FALSE on a non-loopback listener or public origin; compose always sets TRUE.
 AUTH_ENABLED=FALSE
 ```
@@ -30,7 +30,7 @@ AUTH_ENABLED=FALSE
 
 ## The reserved user
 
-`V2__users.sql` creates the `users` table. `V3__development_identity.sql` adds the marker column `development_identity` and the reserved row. Keep the two apart, so a project can delete the practice as one file, and so V3 shows the shape a project writes when it adopts the practice on a table it already has.
+`2_users.sql` creates the `users` table. `3_development_identity.sql` adds the marker column `development_identity` and the reserved row. Keep the two apart, so a project can delete the practice as one file, and so migration 3 shows the shape a project writes when it adopts the practice on a table it already has.
 
 - The id is fixed: `00000000-0000-4000-8000-000000000001`. Every database built from the migrations holds the same row, so backends name the id as a constant, and test data can reference it.
 - The username is `default`, and the row carries `development_identity = true`.
@@ -100,8 +100,8 @@ The same split holds for any credential type. The backend verifies a session coo
 
 ## Adopting it in an existing project
 
-Write a forward migration shaped like V3 against the project's own user table: the marker column, the two check constraints and one plain `INSERT`. If the `INSERT` fails on a username collision, choose another reserved username. Never adopt the existing account, because its owner would then share it with every development run. Then copy the two rules files and their tests. Write the framework glue that their opening comments show.
+Write a forward migration shaped like `3_development_identity.sql` against the project's own user table: the marker column, the two check constraints and one plain `INSERT`. If the `INSERT` fails on a username collision, choose another reserved username. Never adopt the existing account, because its owner would then share it with every development run. Then copy the two rules files and their tests. Write the framework glue that their opening comments show.
 
 ## A project without accounts
 
-Delete `V2__users.sql`, `V3__development_identity.sql`, the AUTHENTICATION section of `.env.template`, the `auth.enabled` lines and the rules files with their tests, before the first migration runs. Record the choice in the `Development sign-in` row of `AGENTS.md`.
+Delete `2_users.sql`, `3_development_identity.sql`, the AUTHENTICATION section of `.env.template`, the `auth.enabled` lines and the rules files with their tests, before the first migration runs. Record the choice in the `Development sign-in` row of `AGENTS.md`.

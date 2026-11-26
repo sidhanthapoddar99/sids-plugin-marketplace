@@ -60,47 +60,88 @@ Worker count matches the container's CPU limit (`09_production.md`): nine worker
 
 ## Migrations
 
-Use Flyway for relational database migrations in every project, regardless of the
-backend language. Keep SQL under `apps/database/postgres/migrations/`. Pin Flyway in the migration Dockerfile so development and
-production use the same runner. The host needs Docker, not a Flyway installation. Flyway owns the history table and checksums;
-do not add another ledger, ORM migration runner or schema fingerprint protocol.
+Use SQLx's command-line tool, `sqlx-cli`, for relational database migrations in every project,
+whatever the backends' language. Keep SQL under `apps/database/postgres/migrations/`. The migration
+Dockerfile pins `sqlx-cli` and compiles it into a small image with the SQL files, so development,
+tests and production use the same runner, and the host needs Docker, not a SQLx installation. A Go
+or Python project runs the same image as a Rust one, because the image runs SQL files and links no
+application code. SQLx owns the history table, `_sqlx_migrations`, and its checksums; do not add
+another ledger, ORM migration runner or schema fingerprint protocol.
 
-Use `ctl db migrate new "description"` to create a versioned SQL file. Write the
-schema or data changes in that file. Use `ctl db migrate` to apply pending files
-through the Compose migration container. Use `status` to inspect migration state and `check` to validate
-applied files against the current checkout. These commands do not infer SQL from
-application source changes. Applied migrations are immutable; create a new forward
-migration to correct one. Automatic downgrade and destructive clean are disabled.
+Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.
+`ctl up` runs it before any application starts, and the applications wait for it to exit 0.
+`ctl dev` runs it through `ctl db migrate up` on every launch, because a running data core can still
+lack the checkout's newest file. `ctl` builds the image from that Dockerfile: the first build on a
+machine compiles `sqlx-cli` and takes a few minutes, and a later build that only adds a file
+compiles nothing.
 
-Put required extensions and schema initialization in the first migration so a
-fresh database has one initialization path. An application never migrates during
-its own boot. Production Compose runs the Flyway one-shot after PostgreSQL becomes
-healthy; applications wait for its successful completion. Backup, restore and
-engine lifecycle remain separate CTL commands using the engine's native tools.
+Use `ctl db migrate new "description"` to create a file named `<UTC timestamp>_<description>.sql`.
+The number before the first `_` is the version: SQLx reads it from the name and applies pending
+files in version order. Write the schema or data changes in that file. Use `ctl db migrate` to apply
+pending files, `status` to list each file as installed or pending, and `check` to prove the database
+applied exactly the checkout's files. These commands do not infer SQL from application source
+changes. Applied migrations are immutable: SQLx stores a hash of each applied file and refuses a
+database whose file changed, so a correction is a new forward migration. There is no down migration
+and no clean; `ctl db migrate down` refuses.
 
-A query that needs a new column requires a migration before it can run. Apply that
-migration before preparing or compiling schema-checked queries. Test fresh database
-creation, repeated application, pending changes, checksum mismatch and failure
-rollback against disposable storage. Version records stay inside the database;
-SQL migration files stay in Git. Do not stamp an existing nonempty database as
-current without an explicit adoption plan. Reset only when the user authorizes it.
+SQLx checks less than Flyway did, so `ctl check` carries the rest as static rules (`08_ctl.md`
+§ `ctl check` — the repo contract): each file is named `<version>_<description>.sql` with a version no other file has, a
+file on the default branch is never changed or deleted, and a new file sorts after every file on the
+default branch. The last rule stands in for an out-of-order guard: SQLx applies any pending file
+whatever its version, so a file that sorted before an applied one would run late on one database and
+in order on another.
 
-Flyway does not manage every storage service. Neo4j constraints use the declared
-`neo4j-init` service; Redis uses its config file. Object-store bucket initialization
-is an application storage step, not a SQL migration. Keep those ownership boundaries
-explicit instead of routing unrelated storage through Flyway.
+Each file runs in its own transaction, with the history row that records it, so a failed file leaves
+nothing behind and is never recorded twice. A file whose first line is `-- no-transaction` runs
+without one, for a statement PostgreSQL refuses inside a transaction such as
+`CREATE INDEX CONCURRENTLY`. Keep such a file to that one statement, because PostgreSQL runs a file
+of several statements as one implicit transaction. SQLx records such a file only after it succeeds,
+so a failed one runs again from the top on the next run: make it safe to re-run, such as dropping an
+index left `INVALID` first. The tool takes no lock between two runs, so run one migration at a time
+against a database, as `ctl` does.
 
-Template: `template/apps/database/README.md`,
-`template/apps/database/postgres/migrations/V1__extensions.sql` and
-`template/scripts/db/migrate.sh`. `V2__users.sql` and `V3__development_identity.sql`
-create the users table and the reserved `default` user. `14_development-sign-in.md`
-owns their rules.
+SQLx's checksum is a SHA-384 of the file's bytes, line endings included, where Flyway's ignored
+them. `apps/database/postgres/migrations/.gitattributes` holds `*.sql text eol=lf`, so a checkout
+with `core.autocrlf` cannot hand the database a file that hashes differently.
+
+Put required extensions and schema initialization in the first migration so a fresh database has
+one initialization path. An application never migrates during its own boot, a Rust backend that
+links SQLx included: it never calls `sqlx::migrate!()` at startup. Backup, restore and engine
+lifecycle remain separate CTL commands using the engine's native tools.
+
+A query that needs a new column requires a migration before it can run. Apply that migration before
+preparing or compiling schema-checked queries such as `sqlx::query!`. Test fresh database creation,
+repeated application, pending changes, checksum mismatch and failure rollback against disposable
+storage. Version records stay inside the database; SQL migration files stay in Git. Do not stamp an
+existing nonempty database as current without an explicit adoption plan. Reset only when the user
+authorizes it.
+
+A project whose databases Flyway already migrated may keep Flyway: record it in the brief's schema
+owner row (`11_conventions.md` § The agent brief), and keep its Flyway runner, its `migrate.sh` and
+the Flyway form of the `ctl check` migrations rule, because this template's rule refuses a
+`V<version>__<name>.sql` file. Moving such a project to SQLx is its own one-time step on each
+database, and the template ships no command for it. The files keep their version and their bytes,
+`V<version>__<name>.sql` becoming `<version>_<name>.sql`, which `ctl check` accepts as the one
+allowed deletion. Each version Flyway applied gets its row in `_sqlx_migrations`, with SQLx's
+checksum of the file, before the first `sqlx migrate run`; without those rows SQLx applies every
+file again. `ctl db migrate status` and `check` create an empty `_sqlx_migrations` when it is
+missing, so the step must accept an empty table.
+
+SQLx does not manage every storage service. Neo4j constraints use the declared `neo4j-init` service;
+Redis uses its config file. Object-store bucket initialization is an application storage step, not
+a SQL migration. Keep those ownership boundaries explicit instead of routing unrelated storage
+through the migration image.
+
+Template: `template/apps/database/README.md`, `template/apps/database/postgres/Dockerfile`,
+`template/apps/database/postgres/migrations/1_extensions.sql` and `template/scripts/db/migrate.sh`.
+`2_users.sql` and `3_development_identity.sql` create the users table and the reserved `default`
+user. `14_development-sign-in.md` owns their rules.
 
 ## Running the engines well
 
 | Engine | Rules that bite |
 |---|---|
-| Postgres | `POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=C.UTF-8"` or collation drifts between machines. Extensions and roles belong in Flyway migrations, following Migrations above. Bind-mount a nested `pgdata/`, not `data/postgres/` itself. `pg_isready` healthcheck; apps `depends_on: service_healthy`. Backups through `ctl db backup` (`pg_dump | gzip`). |
+| Postgres | `POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=C.UTF-8"` or collation drifts between machines. Extensions and roles belong in SQL migrations, following Migrations above. Bind-mount a nested `pgdata/`, not `data/postgres/` itself. `pg_isready` healthcheck; apps `depends_on: service_healthy`. Backups through `ctl db backup` (`pg_dump | gzip`). |
 | Redis | `--requirepass` always, dev included. `--appendonly yes --appendfsync everysec`. Streams need `--maxmemory-policy noeviction` or unread events are silently evicted. One instance, db numbers by use: 0 sessions, 1 cache, 2 rate limits, 3 streams, 4 jobs, 15 tests. Healthcheck `redis-cli -a $$REDIS_PASSWORD ping` (`$$` escapes compose). Backup: `BGSAVE` then copy `dump.rdb`, or rsync `appendonlydir/`; `ctl db backup` does both engines. Never a blob in Redis. |
 | SQLite | Pragmas on every connection: `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON` (off by default), `synchronous=NORMAL`. One writer at a time; a web app plus a CLI is fine, N gunicorn workers writing is the Postgres signal. The file lives under `data/sqlite/`. Backup with `.backup`, never a raw copy mid-write. |
 | Neo4j | Constraints and indexes in `init.cypher`, idempotent (`IF NOT EXISTS`). Healthcheck a cypher ping. |

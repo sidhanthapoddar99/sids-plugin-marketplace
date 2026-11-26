@@ -64,7 +64,7 @@ ctl_help() {
   row "clean rust [--dry-run]"          "remove local Rust debug builds and managed Rust dev logs"
   row "health [svc…]"                   "one-shot container health table"
   printf '\n%sDatabase%s\n' "$C_B" "$C_RESET"
-  row 'db migrate [up|new "<msg>"|status|check]' "Flyway SQL migrations inside Docker"
+  row 'db migrate [up|new "<msg>"|status|check]' "SQL migrations, applied by SQLx inside Docker"
   row "db shell <engine>"               "psql · redis-cli · cypher-shell, with .env credentials"
   row "db backup | restore <dir>"       "dump to configured BACKUP_DIR · validate and restore a dump"
   printf '\n%sAdministration%s (break-glass; bypasses web auth — host access is the boundary; needs the data core up)\n' "$C_B" "$C_RESET"

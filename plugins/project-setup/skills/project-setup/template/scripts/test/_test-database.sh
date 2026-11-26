@@ -62,12 +62,12 @@ test_database_sql() {
   docker exec "${TEST_DATABASE_IDS[$1]}" psql -q -v ON_ERROR_STOP=1 -U "$TEST_DATABASE_USER" -d "$2" -c "$3" >/dev/null
 }
 
-# test_database_flyway <image> <server> — migrate test_template on one server. Flyway joins the
-# server's own network, so it reaches the server whatever runtime runs Docker.
-test_database_flyway() {
+# test_database_migrate_one <image> <server> — migrate test_template on one server. The migration
+# container joins the server's own network, so it reaches the server whatever runtime runs Docker.
+test_database_migrate_one() {
   docker run --rm --network "container:${TEST_DATABASE_IDS[$2]}" \
-    -e FLYWAY_URL="jdbc:postgresql://127.0.0.1:5432/$TEST_DATABASE_TEMPLATE" \
-    -e FLYWAY_USER="$TEST_DATABASE_USER" -e FLYWAY_PASSWORD="$TEST_DATABASE_PASSWORD" "$1" migrate
+    -e DATABASE_URL="postgresql://$TEST_DATABASE_USER:$TEST_DATABASE_PASSWORD@127.0.0.1:5432/$TEST_DATABASE_TEMPLATE" \
+    "$1" run
 }
 
 # test_database_migrate <image> — migrate test_template on every server. One server shows its
@@ -75,9 +75,9 @@ test_database_flyway() {
 # interleaved logs cannot be read; a failed one prints its file whole.
 test_database_migrate() {
   local image="$1" index rc=0 pids=()
-  (( ${#TEST_DATABASE_IDS[@]} > 1 )) || { test_database_flyway "$image" 0; return; }
+  (( ${#TEST_DATABASE_IDS[@]} > 1 )) || { test_database_migrate_one "$image" 0; return; }
   for index in "${!TEST_DATABASE_IDS[@]}"; do
-    test_database_flyway "$image" "$index" > "$TEST_DATABASE_LOGS/migrate-$index.log" 2>&1 & pids+=("$!")
+    test_database_migrate_one "$image" "$index" > "$TEST_DATABASE_LOGS/migrate-$index.log" 2>&1 & pids+=("$!")
   done
   for index in "${!pids[@]}"; do
     wait "${pids[$index]}" && continue
@@ -88,7 +88,8 @@ test_database_migrate() {
 
 # test_database_start [servers] — start the servers, 1 when not given, wait until each accepts
 # connections, and migrate test_template on each. Dies by name on failure, and removes every server
-# first. Docker picks each loopback port; host suites reach it, and Flyway joins the server's network.
+# first. Docker picks each loopback port; host suites reach it, and the migration container joins
+# the server's network.
 test_database_start() {
   local servers="${1:-1}" image migrate birth deadline index id port
   require_docker; require_tools jq
@@ -128,7 +129,7 @@ test_database_start() {
   else step "migrating $TEST_DATABASE_TEMPLATE on each server at once ($migrate)"; fi
   dc_build migrate >&2 || { test_database_stop; die "the migration image did not build"; }
   test_database_migrate "$migrate" \
-    || { test_database_stop; die "the migrations failed on the test database — see the Flyway output above"; }
+    || { test_database_stop; die "the migrations failed on the test database — see the migration output above"; }
   if (( servers == 1 )); then ok "test database ready on 127.0.0.1:${TEST_DATABASE_PORTS[0]}, $TEST_DATABASE_TEMPLATE migrated"
   else ok "$servers test database servers ready on 127.0.0.1:${TEST_DATABASE_PORTS[*]}, $TEST_DATABASE_TEMPLATE migrated on each"; fi
 }

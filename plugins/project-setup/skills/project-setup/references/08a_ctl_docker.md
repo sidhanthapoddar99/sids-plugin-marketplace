@@ -100,7 +100,7 @@ The engines live directly in `base` with no ports. Two one-shot services live be
 
 | Service | Runs | Image |
 |---|---|---|
-| `migrate` | `flyway migrate` using SQL copied from `apps/database/postgres/migrations/` | built from `apps/database/postgres/Dockerfile` |
+| `migrate` | `sqlx migrate run` using SQL copied from `apps/database/postgres/migrations/`, each pending file in its own transaction | built from `apps/database/postgres/Dockerfile`: `sqlx-cli` and the SQL files |
 | `neo4j-init` | `cypher-shell -f init.cypher` | the neo4j image, which ships the shell |
 
 Both run inside the compose network, so no engine port is published for them. Both are idempotent and exit 0 when applied. Every backend waits on them with `condition: service_completed_successfully`; the edge and the server frontend wait on a backend, so they wait too. Compose orders engines, schema, apps by itself. An app never migrates on its own boot. It waits.
@@ -110,7 +110,7 @@ Both run inside the compose network, so no engine port is published for them. Bo
 | `ctl dev` | a running core as it is; a stopped one through `ctl up preset dev --nqa -y --no-build` (the reserved preset: `--config base +expose_db --services postgres,redis,neo4j`), which waits for engine readiness within its startup budget. Then `ctl db migrate up`, then the apps on the host | engines on loopback, so host processes reach them |
 | `ctl up` | `base`: engines, one-shots, apps | none on the engines; the edge through a modifier |
 | `ctl up --services api` | `postgres`, `redis`, `migrate`, `api` | as above |
-| `ctl db migrate` | build the migration image, then `docker compose run --rm --no-deps migrate migrate` against the base config | none; the engines must already be up |
+| `ctl db migrate` | build the migration image, then `docker compose run --rm --no-deps migrate run` against the base config (`info` for `status`, `run --dry-run` for `check`) | none; the engines must already be up |
 | `ctl db migrate new "<msg>"` | the shell worker creates one timestamped SQL migration in the checkout; no container or database needed | none |
 | `ctl manage` | inside the running `api` container under `ctl up`; on the host under `ctl dev` | none published for the container path |
 

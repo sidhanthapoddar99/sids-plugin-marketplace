@@ -2,7 +2,7 @@
 
 AUTH_ENABLED=TRUE: every request needs a credential, and no credential may name the reserved
 identity. AUTH_ENABLED=FALSE: a request with no credential acts as the reserved `default` user
-that the migration V3__development_identity.sql creates, but only a request made on this machine.
+that the migration 3_development_identity.sql creates, but only a request made on this machine.
 In both modes a credential, valid or not, is verified and never falls back to `default`, so an
 expired token fails instead of quietly becoming someone else.
 
@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
-# The fixed id from V3__development_identity.sql. The engine's auth crate holds the same value.
+# The fixed id from 3_development_identity.sql. The engine's auth crate holds the same value.
 RESERVED_USER_ID = UUID("00000000-0000-4000-8000-000000000001")
 
 # A dev server's proxy may add X-Forwarded-Host (Next.js rewrites do); any other forwarding

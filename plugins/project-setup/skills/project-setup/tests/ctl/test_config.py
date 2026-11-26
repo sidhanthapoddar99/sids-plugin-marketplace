@@ -116,20 +116,84 @@ def test_check_refuses_an_edit_to_a_migration_on_the_default_branch(tmp_path: Pa
     subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "main"], check=True)
     migrations = tmp_path / "apps/database/postgres/migrations"
     migrations.mkdir(parents=True)
-    (migrations / "V1__start.sql").write_text("CREATE TABLE a (id int);\n")
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
     git_commit(tmp_path, "base")
     subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "work"], check=True)
-    (migrations / "V2__next.sql").write_text("CREATE TABLE b (id int);\n")
+    (migrations / "2_next.sql").write_text("CREATE TABLE b (id int);\n")
     result = run_worker(tmp_path, CHECK)
-    assert "no migration on main is changed or deleted" in result.stdout, result.stdout + result.stderr
-    (migrations / "V1__start.sql").write_text("CREATE TABLE a (id bigint);\n")
+    assert "none on main changed · new ones sort last" in result.stdout, result.stdout + result.stderr
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id bigint);\n")
     git_commit(tmp_path, "edit")
     result = run_worker(tmp_path, CHECK)
-    assert "V1__start.sql is on main, so a database may have applied it" in result.stderr
-    (migrations / "V1__start.sql").write_text("CREATE TABLE a (id int);\n")
-    (migrations / "V2__next.sql").unlink()
+    assert "1_start.sql is on main, so a database may have applied it" in result.stderr
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
+    (migrations / "2_next.sql").unlink()
     git_commit(tmp_path, "restore")
-    assert "V1__start.sql" not in run_worker(tmp_path, CHECK).stderr
+    assert "1_start.sql" not in run_worker(tmp_path, CHECK).stderr
+
+
+def test_check_refuses_a_migration_sqlx_cannot_read_or_whose_version_is_taken(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    migrations = tmp_path / "apps/database/postgres/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
+    (migrations / "V2__flyway_name.sql").write_text("CREATE TABLE b (id int);\n")
+    (migrations / "3_reversible.up.sql").write_text("CREATE TABLE c (id int);\n")
+    (migrations / "04_padded.sql").write_text("CREATE TABLE d (id int);\n")
+    (migrations / "4_same_version.sql").write_text("CREATE TABLE e (id int);\n")
+    (migrations / "README.md").write_text("Not a migration, so SQLx skips it.\n")
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode != 0
+    assert "V2__flyway_name.sql is not named <version>_<description>.sql" in result.stderr
+    assert "3_reversible.up.sql is not named <version>_<description>.sql" in result.stderr
+    assert "share version 4" in result.stderr
+    assert "1_start.sql" not in result.stderr and "README.md" not in result.stderr
+    assert "every migration is named and numbered once" not in result.stdout
+
+
+def test_check_refuses_a_new_migration_that_sorts_before_one_on_the_default_branch(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "main"], check=True)
+    migrations = tmp_path / "apps/database/postgres/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "10_start.sql").write_text("CREATE TABLE a (id int);\n")
+    git_commit(tmp_path, "base")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "work"], check=True)
+    # main gains a newer migration after the branch began, as another merge would give it
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "main"], check=True)
+    (migrations / "30_later.sql").write_text("CREATE TABLE c (id int);\n")
+    git_commit(tmp_path, "later")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-q", "work"], check=True)
+    (migrations / "20_mid.sql").write_text("CREATE TABLE b (id int);\n")
+    result = run_worker(tmp_path, CHECK)
+    assert "20_mid.sql is new but sorts before 30, the newest migration on main" in result.stderr
+    (migrations / "20_mid.sql").rename(migrations / "40_mid.sql")
+    result = run_worker(tmp_path, CHECK)
+    assert "sorts before" not in result.stderr, result.stderr
+    assert "none on main changed · new ones sort last" in result.stdout, result.stdout + result.stderr
+
+
+def test_check_accepts_a_flyway_file_renamed_to_its_sqlx_name_with_the_same_bytes(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "main"], check=True)
+    migrations = tmp_path / "apps/database/postgres/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "V1__start.sql").write_text("CREATE TABLE a (id int);\n")
+    (migrations / "V20261124120000__users.sql").write_text("CREATE TABLE b (id int);\n")
+    git_commit(tmp_path, "flyway")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "switch"], check=True)
+    (migrations / "V1__start.sql").rename(migrations / "1_start.sql")
+    (migrations / "V20261124120000__users.sql").rename(migrations / "20261124120000_users.sql")
+    result = run_worker(tmp_path, CHECK)
+    assert "is on main" not in result.stderr and "sorts before" not in result.stderr, result.stderr
+    assert "none on main changed · new ones sort last" in result.stdout, result.stdout + result.stderr
+    git_commit(tmp_path, "rename")
+    assert "is on main" not in run_worker(tmp_path, CHECK).stderr
+    # a rename that also edits the file is an edit to an applied migration
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id bigint);\n")
+    result = run_worker(tmp_path, CHECK)
+    assert "V1__start.sql is on main, so a database may have applied it" in result.stderr
+    assert "V20261124120000__users.sql" not in result.stderr
 
 
 def test_check_accepts_an_agents_file_with_its_claude_import(tmp_path: Path) -> None:

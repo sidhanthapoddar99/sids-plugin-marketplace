@@ -52,7 +52,7 @@ test('changed: each app path selects its own target, and the migrations reach th
     [['apps/example-api-python/app/main.py'], narrowed('api')],
     [['apps/example-tui-go/main.go'], narrowed('cli')],
     // typecheck has no database target, so it gets only the backends the schema reaches
-    [['apps/database/postgres/migrations/V1__start.sql'], narrowed('api database engine', 'api engine')],
+    [['apps/database/postgres/migrations/1_start.sql'], narrowed('api database engine', 'api engine')],
     [['apps/example-multi-web-app/app/src/main.ts', 'apps/example-api-python/app/main.py'], narrowed('api app')],
   ];
   for (const [paths, expected] of cases) {

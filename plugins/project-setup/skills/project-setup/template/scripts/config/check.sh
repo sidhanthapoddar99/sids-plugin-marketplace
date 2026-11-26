@@ -43,8 +43,11 @@ Rules
             (generated files and SQL left out), unless AGENTS.md records 'size-cap <path>'
   pointers  no code, script or compose file names a skill page (references/NN_*.md) or a tracker issue
             (data/tasks/<date>-…), unless AGENTS.md records 'doc-pointer <path>' as an exception
-  migrations no file in apps/database/postgres/migrations that is on the default branch is changed or
-            deleted, in commits or in the working tree
+  migrations every file in apps/database/postgres/migrations is named <version>_<description>.sql,
+            with a version no other file has · no file that is on the default branch is changed or
+            deleted, in commits or in the working tree, except V<n>__<name>.sql renamed to
+            <n>_<name>.sql with the same bytes · a file the default branch does not have sorts
+            after every file it has
   compose   no ports: in any config (docker/compose.<name>.yaml) — only a modifier publishes ·
             no ../ in any docker/compose.*.yaml ·
             every \${NAME} inside the root .env file names a set key, no cycle (the values ctl hands
@@ -264,20 +267,64 @@ done < <(repo_files ctl apps scripts docker | grep -vE '\.md$')
 pass "no code, script or compose file names a doc page or tracker issue"
 
 step "migrations"
-# A migration on the default branch has run against some database, and Flyway refuses a database whose
-# applied history changed, so such a file is never edited or deleted: a change is a new migration.
+# SQLx reads a migration's version from its file name, applies each file once in version order, and
+# refuses a database whose applied file changed. So each file is named <version>_<description>.sql
+# with a version of its own, and a file on the default branch, which some database has applied, is
+# never edited or deleted: a change is a new migration. SQLx also applies a pending file whatever its
+# version, so a new file must sort after every file on the default branch; otherwise a database that
+# applied the newer one runs the older one late, in an order no other database saw. One deletion is
+# allowed: V<version>__<name>.sql renamed to <version>_<name>.sql with the same bytes, which is how
+# a project moves from Flyway to SQLx; SQLx reads the same version from the new name.
 MIGRATIONS=apps/database/postgres/migrations
 if [[ ! -d $MIGRATIONS ]]; then say "  no $MIGRATIONS — nothing to compare"
-elif [[ $(git rev-parse --is-inside-work-tree 2>/dev/null) != true ]]; then say "  not a git checkout — nothing to compare"
 else
-  default=$(wt_default_branch .)
-  if ! base=$(git merge-base HEAD "$default" 2>/dev/null); then say "  no $default branch yet — nothing to compare"
+  declare -A migration_versions=()
+  for f in "$MIGRATIONS"/*.sql; do
+    [[ -e $f ]] || continue
+    name=${f##*/}
+    if [[ ! $name =~ ^([0-9]+)_[a-z0-9_]+\.sql$ ]]; then
+      fail "$f is not named <version>_<description>.sql in lower case, digits and _, so SQLx cannot read it as a migration"
+      continue
+    fi
+    version=$((10#${BASH_REMATCH[1]}))
+    if [[ -n ${migration_versions[$version]:-} ]]; then
+      fail "$f and $MIGRATIONS/${migration_versions[$version]} share version $version — give the newer one its own"
+    fi
+    migration_versions[$version]=$name
+  done
+  compared=0
+  if [[ $(git rev-parse --is-inside-work-tree 2>/dev/null) != true ]]; then say "  not a git checkout — nothing to compare"
   else
-    while IFS=$'\t' read -r status path; do
-      if [[ $status == [MD]* ]]; then fail "$path is on $default, so a database may have applied it — restore it and add a new migration"; fi
-    done < <(git diff --name-status --no-renames "$base" -- "$MIGRATIONS")
-    pass "no migration on $default is changed or deleted"
+    default=$(wt_default_branch .)
+    if ! base=$(git merge-base HEAD "$default" 2>/dev/null); then say "  no $default branch yet — nothing to compare"
+    else
+      compared=1; declare -A renamed=()
+      while IFS=$'\t' read -r status path; do
+        name=${path##*/}
+        if [[ $status == D* && $name =~ ^V([0-9]+)__(.+\.sql)$ ]]; then
+          sqlx_name="${BASH_REMATCH[1]}_${BASH_REMATCH[2]}"
+          if [[ -f $MIGRATIONS/$sqlx_name ]] && cmp -s <(git show "$base:$path") "$MIGRATIONS/$sqlx_name"; then
+            renamed[$sqlx_name]=1; continue
+          fi
+        fi
+        if [[ $status == [MD]* ]]; then fail "$path is on $default, so a database may have applied it — restore it and add a new migration"; fi
+      done < <(git diff --name-status --no-renames "$base" -- "$MIGRATIONS")
+      # The newest version on the default branch's tip, not the merge base, because a file merged
+      # there since this branch began has run on some database too.
+      latest=0; declare -A on_default=()
+      while IFS= read -r path; do
+        name=${path##*/}; on_default[$name]=1
+        [[ $name =~ ^([0-9]+)_ ]] && (( 10#${BASH_REMATCH[1]} > latest )) && latest=$((10#${BASH_REMATCH[1]}))
+      done < <(git ls-tree -r --name-only "$default" -- "$MIGRATIONS" | grep '\.sql$')
+      for version in "${!migration_versions[@]}"; do
+        name=${migration_versions[$version]}
+        [[ -n ${on_default[$name]:-} || -n ${renamed[$name]:-} ]] && continue
+        (( version > latest )) || fail "$MIGRATIONS/$name is new but sorts before $latest, the newest migration on $default — create it again with ctl db migrate new; a dev database that already applied version $version keeps its row and fails until that version is removed from _sqlx_migrations and its changes undone"
+      done
+    fi
   fi
+  if (( compared )); then pass "every migration is named and numbered once · none on $default changed · new ones sort last"
+  else pass "every migration is named and numbered once"; fi
 fi
 
 step "compose files"

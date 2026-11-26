@@ -88,23 +88,23 @@ def test_every_frontend_dev_server_binds_loopback() -> None:
     assert vite and nextjs
 
 
-def test_migrations_are_flyway_versions_in_order() -> None:
+def test_migrations_are_sqlx_versions_in_order() -> None:
     names = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
-    assert all(re.fullmatch(r"V\d+__[a-z0-9_]+\.sql", name) for name in names), names
-    versions = [int(name[1:].split("__")[0]) for name in names]
+    assert all(re.fullmatch(r"\d+_[a-z0-9_]+\.sql", name) for name in names), names
+    versions = [int(name.split("_")[0]) for name in names]
     assert sorted(versions)[:3] == [1, 2, 3]
-    assert "V2__users.sql" in names and "V3__development_identity.sql" in names
+    assert "2_users.sql" in names and "3_development_identity.sql" in names
 
 
 def test_the_users_table_has_room_for_an_account_with_no_password() -> None:
-    statement = sql("V2__users.sql")
+    statement = sql("2_users.sql")
     assert "CREATE TABLE users (" in statement
     assert "username text NOT NULL UNIQUE" in statement
     assert re.search(r"password_hash text(,| \))", statement), statement
 
 
 def test_the_migration_reserves_one_identity_and_never_adopts_an_account() -> None:
-    statement = sql("V3__development_identity.sql")
+    statement = sql("3_development_identity.sql")
     assert "ADD COLUMN development_identity boolean NOT NULL DEFAULT false" in statement
     assert f"CHECK (development_identity = (id = '{RESERVED}'))" in statement
     assert "CHECK (NOT development_identity OR password_hash IS NULL)" in statement

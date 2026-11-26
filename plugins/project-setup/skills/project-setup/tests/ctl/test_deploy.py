@@ -27,7 +27,7 @@ def deploy_repo(root: Path, services: dict | None = None, **options: object) -> 
     env = {**fixture_env(root, services or {"api": {"build": ".", "image": "example/api:current"}}, **options), **GIT_ENV}
     (root / ".gitignore").write_text(".env\ncalls.jsonl\n*.count\nbin/\nfixture.json\ndata/\nlogs/\n")
     (root / MIGRATIONS).mkdir(parents=True)
-    (root / MIGRATIONS / "V1__start.sql").write_text("CREATE TABLE a (id int);\n")
+    (root / MIGRATIONS / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "TEST FIXTURE start")
@@ -36,7 +36,7 @@ def deploy_repo(root: Path, services: dict | None = None, **options: object) -> 
 
 def commit(root: Path, name: str, *, migration: bool = False) -> str:
     """A new commit that changes app code, or adds a migration; returns its full hash."""
-    path = root / MIGRATIONS / f"V2__{name}.sql" if migration else root / "apps/api.txt"
+    path = root / MIGRATIONS / f"2_{name}.sql" if migration else root / "apps/api.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{name}\n")
     git(root, "add", "-A")
@@ -140,7 +140,7 @@ def test_on_refuses_a_rollback_across_a_migration(tmp_path: Path) -> None:
     result = up(env, "--no-build", TAG=older[:8], ROLLBACK="on")
     assert result.returncode != 0
     assert "across a migration, which ROLLBACK=on refuses too" in result.stderr
-    assert f"{MIGRATIONS}/V2__next.sql" in result.stderr
+    assert f"{MIGRATIONS}/2_next.sql" in result.stderr
     assert not activated(tmp_path)
     assert record(tmp_path).read_text() == newer + "\n"
 

@@ -8,7 +8,7 @@ This brief is a contract: audits compare the repo against the tables below, not 
 
 These bind every agent on every change.
 
-- `ctl` is the only way to run, build, migrate or test. Never call docker, flyway, uv or bun directly for those.
+- `ctl` is the only way to run, build, migrate or test. Never call docker, sqlx, uv or bun directly for those.
 - Keep settings in the ignored root `.env`, grouped by kind with two-line hash headers. Read `.env.template` for the contract; the filled file holds live secrets.
 - Schema changes go through a new file in `apps/database/postgres/migrations/`. Never edit a live schema or a migration already on the default branch, because a database has applied it; `ctl check` fails such an edit.
 - An app never imports from another app. Shared code is a package under `apps/packages/`.
@@ -27,7 +27,7 @@ These bind every agent on every change.
 | Backend role | `<one backend · api + engine (identity in Python, data plane in Rust)>` |
 | Identity planes | `<single · admin plane on its own origin (api-admin)>` |
 | Development sign-in | `<AUTH_ENABLED: FALSE acts as the reserved default user on loopback, TRUE in containers and production · none, no user accounts>` |
-| Schema owner and migration style | `Flyway SQL migrations in apps/database/postgres/migrations` |
+| Schema owner and migration style | `SQL migrations in apps/database/postgres/migrations, applied by the SQLx migration image` |
 | Theme modes | `<light + dark · light only (marketing)>` |
 | Protection tier | `<none · captcha (Turnstile) · managed WAF>` |
 | Gate ladder | `lint typecheck test check` |

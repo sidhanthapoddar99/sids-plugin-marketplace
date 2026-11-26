@@ -227,7 +227,7 @@ class Project:
 
     def migrated(self) -> bool:
         runs = self.compose("run")
-        return (any(call[-2:] == ["migrate", "migrate"] and "--no-deps" in call for call in runs)
+        return (any(call[-2:] == ["migrate", "run"] and "--no-deps" in call for call in runs)
                 and any(call[-1] == "neo4j-init" and "--no-deps" in call for call in runs))
 
     # ── running ctl ──

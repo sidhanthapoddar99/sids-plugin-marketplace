@@ -29,9 +29,9 @@
 #
 # WHY THE WORKER DEFAULT LOOKS AT CORES AND MEMORY. A db test worker keeps two processes busy: its
 # pytest worker and its PostgreSQL server. One server peaked near 260 MiB under a large suite, and
-# its migration's JVM takes a few hundred more while it starts, so 1 GiB a worker leaves room. Past 8,
-# each worker adds a server and a migration for a gain that only a very large suite sees; set the key
-# to go higher. Each server is its own container, so the run's cores and memory lid do not bind it.
+# the pytest worker beside it takes its own share, so 1 GiB a worker leaves room. Past 8, each worker
+# adds a server and a migration for a gain that only a very large suite sees; set the key to go
+# higher. Each server is its own container, so the run's cores and memory lid do not bind it.
 #
 # A NESTED RUN AGREES. Each value is exported once it is resolved, and the root .env is loaded
 # skip-if-set, so a run started from this one (the gate's test rung runs scripts/test/test.sh)

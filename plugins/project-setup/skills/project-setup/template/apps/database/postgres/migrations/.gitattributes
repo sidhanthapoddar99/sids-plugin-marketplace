@@ -1,0 +1,2 @@
+# SQLx's checksum covers a file's bytes, line endings included, so every checkout keeps them LF.
+*.sql text eol=lf

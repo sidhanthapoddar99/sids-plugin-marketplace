@@ -16,8 +16,8 @@ const withCore = { DATA_SVCS_STR: 'postgres' };
 beforeEach(() => {
   f = fixture({ standIns: false });
   // The fake docker: compose names the images, `run -d` starts server-<n> (or fails when start-exit-<n>
-  // exists), `run --rm` is Flyway (it exits with flyway-exit, or with flyway-exit-<server> on that
-  // server alone), `port` gives server <n> port 23455+n, `exec` of a CREATE DATABASE fails on a server
+  // exists), `run --rm` is the migration image (it exits with migrate-exit, or with migrate-exit-<server> on
+  // that server alone), `port` gives server <n> port 23455+n, `exec` of a CREATE DATABASE fails on a server
   // with copy-exit-<server>, `ps` lists what ps.txt holds.
   writeFileSync(join(f.base, 'bin/docker'), `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> '${f.base}/docker.calls'
@@ -27,8 +27,8 @@ case $1 in
   run) if [[ " $* " == *" -d "* ]]; then n=$(( $(cat '${f.base}/servers' 2>/dev/null || echo 0) + 1 ))
          echo "$n" > '${f.base}/servers'; [[ -f '${f.base}/start-exit-'$n ]] && exit 1; echo "server-$n"; exit 0; fi
        server=$(sed -n 's/.*--network container:\\(server-[0-9]*\\).*/\\1/p' <<< "$*")
-       echo "flyway on $server"
-       exit "$(cat "${f.base}/flyway-exit-$server" 2>/dev/null || cat '${f.base}/flyway-exit' 2>/dev/null || echo 0)" ;;
+       echo "migrate on $server"
+       exit "$(cat "${f.base}/migrate-exit-$server" 2>/dev/null || cat '${f.base}/migrate-exit' 2>/dev/null || echo 0)" ;;
   port) echo "127.0.0.1:$(( 23455 + \${2#server-} ))" ;;
   exec) [[ " $* " == *" CREATE DATABASE "* && -f "${f.base}/copy-exit-$2" ]] && { echo "copy on $2" >&2; exit 1; } ;;
   ps) cat '${f.base}/ps.txt' 2>/dev/null || true ;;
@@ -63,11 +63,11 @@ describe('a db suite', () => {
     expect(server).toContain('-c fsync=off');
     expect(server).toContain(`--label ctl.test-database.root=${f.root}`);
     expect(server).toMatch(/-p 127\.0\.0\.1::5432 postgres:18 /);
-    const flyway = calls().filter(call => call.startsWith('run --rm '));
-    expect(flyway.length).toBe(1);
-    expect(flyway[0]).toContain('--network container:server-1');
-    expect(flyway[0]).toContain('FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/test_template');
-    expect(flyway[0]).toMatch(/fixture\/migrate:dev migrate$/);
+    const migrate = calls().filter(call => call.startsWith('run --rm '));
+    expect(migrate.length).toBe(1);
+    expect(migrate[0]).toContain('--network container:server-1');
+    expect(migrate[0]).toMatch(/DATABASE_URL=postgresql:\/\/test:[0-9a-f]{32}@127\.0\.0\.1:5432\/test_template /);
+    expect(migrate[0]).toMatch(/fixture\/migrate:dev run$/);
     expect(calls().at(-1)).toBe('rm -f server-1');
     expect(seen()).toMatch(/^probe postgresql:\/\/test:[0-9a-f]{32}@127\.0\.0\.1:23456\/test_probe\n$/);
   });
@@ -103,7 +103,7 @@ describe('a db suite', () => {
   });
 
   test('failed migrations stop the run by name and remove the server', () => {
-    writeFileSync(join(f.base, 'flyway-exit'), '1\n');
+    writeFileSync(join(f.base, 'migrate-exit'), '1\n');
     const result = f.ctl(['test', 'probe'], withCore);
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('the migrations failed on the test database');
@@ -135,8 +135,8 @@ describe('a suite marked db workers', () => {
       expect(server).toContain(`--label ctl.test-database.root=${f.root}`);
       expect(server).toMatch(/-p 127\.0\.0\.1::5432 postgres:18 /);
     }
-    const flyway = calls().filter(call => call.startsWith('run --rm '));
-    expect(flyway.map(call => call.match(/container:(server-\d+)/)![1]).sort()).toEqual(['server-1', 'server-2', 'server-3']);
+    const migrate = calls().filter(call => call.startsWith('run --rm '));
+    expect(migrate.map(call => call.match(/container:(server-\d+)/)![1]).sort()).toEqual(['server-1', 'server-2', 'server-3']);
     for (const n of [1, 2, 3])
       expect(calls()).toContain(`exec server-${n} psql -q -v ON_ERROR_STOP=1 -U test -d postgres -c CREATE DATABASE "test_pyw" TEMPLATE test_template`);
     const seen = pytestSeen();
@@ -178,13 +178,13 @@ describe('a suite marked db workers', () => {
   });
 
   test('a failed migration on one server prints that server\'s output, runs no suite and removes every server and its logs', () => {
-    writeFileSync(join(f.base, 'flyway-exit-server-2'), '1\n');
+    writeFileSync(join(f.base, 'migrate-exit-server-2'), '1\n');
     const tmp = join(f.base, 'tmp'); mkdirSync(tmp);
     const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3', TMPDIR: tmp });
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('the migrations failed on test database server 1:');
-    expect(result.err).toContain('flyway on server-2');
-    expect(result.err).not.toContain('flyway on server-1');
+    expect(result.err).toContain('migrate on server-2');
+    expect(result.err).not.toContain('migrate on server-1');
     expect(result.err).toContain('the migrations failed on the test database');
     expect(existsSync(join(f.base, 'pytest.seen'))).toBe(false);
     expect(calls().at(-1)).toBe('rm -f server-1 server-2 server-3');

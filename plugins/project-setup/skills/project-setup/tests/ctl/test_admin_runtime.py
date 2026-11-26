@@ -60,6 +60,8 @@ if tool == "docker":
 record = {"tool": tool, "args": args, "action": action, "stdin": payload, "cwd": os.getcwd()}
 with open(os.environ["RECORD"], "a") as output:
     output.write(json.dumps(record) + "\n")
+if action == "migration":
+    sys.stdout.write(os.environ.get("MIGRATION_OUTPUT", ""))
 if action == os.environ.get("FAIL_ACTION"):
     sys.exit(37)
 if action == "ps":
@@ -100,6 +102,11 @@ class RuntimeSandbox:
             "DATA_SVCS": "postgres",
             "PROJECT_SERVICES": json.dumps({"fixture": ["postgres"], "unrelated": ["api", "postgres"]}),
         }
+
+    def migration(self, name: str = "1_start.sql"):
+        directory = self.root / "apps/database/postgres/migrations"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text("CREATE TABLE a (id int);\n")
 
     def services(self, *services: str):
         self.env["PROJECT_SERVICES"] = json.dumps({"fixture": services, "unrelated": ["api", "postgres"]})
@@ -213,7 +220,7 @@ def test_runtime_tty_policy(sandbox, tty, command):
 def test_migration_scaffolding_is_offline_and_creates_plain_sql(sandbox):
     result = sandbox.run("db", "migrate", "new", "message with spaces ; $literal")
     assert result.returncode == 0, result.stderr
-    files = list((sandbox.root / "apps/database/postgres/migrations").glob("V*__message_with_spaces_literal.sql"))
+    files = list((sandbox.root / "apps/database/postgres/migrations").glob("[0-9]*_message_with_spaces_literal.sql"))
     assert len(files) == 1
     assert "Add forward migration SQL" in files[0].read_text()
     assert sandbox.actions() == []
@@ -238,12 +245,56 @@ def test_unrelated_database_does_not_satisfy_runtime_guard(sandbox, command):
 @pytest.mark.parametrize("subcommand", ["up", "check", "status"])
 def test_migration_failure_stops_following_one_shots(sandbox, subcommand):
     sandbox.env.update(DATA_SVCS="postgres neo4j", FAIL_ACTION="migration")
+    sandbox.migration()
     directory = sandbox.root / "apps/database/neo4j"
     directory.mkdir(parents=True)
     (directory / "init.cypher").write_text("synthetic schema")
     assert sandbox.run("db", "migrate", subcommand).returncode == 37
     assert sandbox.actions().count("migration") == 1
     assert "neo4j-init" not in sandbox.actions()
+
+
+@pytest.mark.parametrize("subcommand,sqlx", [("up", ["run"]), ("status", ["info"]), ("check", ["run", "--dry-run"])])
+def test_each_migrate_command_runs_its_sqlx_subcommand(sandbox, subcommand, sqlx):
+    sandbox.migration()
+    result = sandbox.run("db", "migrate", subcommand)
+    assert result.returncode == 0, result.stderr
+    runs = [record["args"] for record in sandbox.records() if record["action"] == "migration"]
+    assert len(runs) == 1
+    assert runs[0][runs[0].index("migrate"):] == ["migrate", *sqlx]
+
+
+def test_check_passes_a_current_database(sandbox):
+    sandbox.migration()
+    result = sandbox.run("db", "migrate", "check")
+    assert result.returncode == 0, result.stderr
+    assert "database migrations are current" in result.stdout
+
+
+def test_check_fails_on_a_pending_file_and_names_it(sandbox):
+    sandbox.migration()
+    sandbox.env["MIGRATION_OUTPUT"] = "Can apply 20261126120000/migrate add projects (0ns)\n"
+    result = sandbox.run("db", "migrate", "check")
+    assert result.returncode != 0
+    assert "Can apply 20261126120000/migrate add projects" in result.stderr
+    assert "database migrations are pending" in result.stderr
+
+
+def test_check_shows_the_runners_error_and_keeps_its_exit_code(sandbox):
+    # sqlx prints its error on stdout, which check captures, so check must print it back
+    sandbox.migration()
+    sandbox.env.update(FAIL_ACTION="migration", MIGRATION_OUTPUT="error: migration 1 was previously applied but has been modified\n")
+    result = sandbox.run("db", "migrate", "check")
+    assert result.returncode == 37
+    assert "error: migration 1 was previously applied but has been modified" in result.stderr
+    assert "does not match the migration files" in result.stderr
+
+
+def test_check_refuses_a_folder_with_no_migration_before_docker(sandbox):
+    result = sandbox.run("db", "migrate", "check")
+    assert result.returncode != 0
+    assert "holds no migration, so there is nothing to check" in result.stderr
+    assert "migration" not in sandbox.actions()
 
 
 def test_neo4j_init_failure_propagates(sandbox):

@@ -25,7 +25,7 @@ key=${name}-$1; [[ $1 == run ]] && key=${name}-$2
   f.put('apps/example-api-python/pyproject.toml', '');
   f.put('apps/example-api-python/app/main.py', '');
   f.put('apps/example-api-python/tests/test_main.py', '');
-  f.put('apps/database/postgres/migrations/V1__start.sql', '');
+  f.put('apps/database/postgres/migrations/1_start.sql', '');
   f.put('apps/example-engine-rust/Cargo.toml', '');
   f.put('apps/example-multi-web-app/app/package.json', '');
   f.put('apps/example-multi-web-app/app/src/main.test.ts', '');

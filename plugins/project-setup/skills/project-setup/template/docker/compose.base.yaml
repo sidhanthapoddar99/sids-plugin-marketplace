@@ -221,10 +221,8 @@ services:
     image: ${REGISTRY}/migrate:${TAG}
     pull_policy: never
     build: { context: ./apps/database/postgres }
-    environment:
-      FLYWAY_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      FLYWAY_USER: ${POSTGRES_USER}
-      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD}
+    environment:                                # sqlx migrate run applies the pending files, then exits
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     depends_on:
       postgres: { condition: service_healthy }
 
