@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1
+
+- The bootstrap moved out of `SKILL.md` into its own page, `references/00_bootstrapping.md`: the two batches of questions, the confirmation, the ten steps and the delete table. A repo is bootstrapped once, so every other use of the skill no longer loads those 1,500 words; `SKILL.md` drops from about 4,000 words to 2,500 and keeps a pointer. `08_ctl.md` now points at the delete table there.
+- `additional-template/` is gone. Its three add-ons were small and almost unused, so each now lives in the page that owns its topic: git hooks, with the `lefthook.yml` to copy, in `10b_static-checks.md` § Git hooks; the browser suite in `10c_dynamic-tests.md` § The browser suite; `memory/` as its row in `01_layout.md`. They stay optional, added on the user's word. The template's `AGENTS.md` row is now "Optional pieces added".
+- The marketplace's `Documentation/` folder is now `documentation/`, with every link updated.
+
 ## 0.24.0
 
 - Migrations run with SQLx's command-line tool, `sqlx-cli` 0.9.1, instead of Flyway. They still run the same way: a one-shot Docker container, the `migrate` service, applies the pending files once PostgreSQL is healthy, before any app starts, on `ctl up` and on every `ctl dev`. `ctl db migrate up|new|status|check` keep their names. The image holds only `sqlx`, so Go and Python projects run it as Rust ones do.

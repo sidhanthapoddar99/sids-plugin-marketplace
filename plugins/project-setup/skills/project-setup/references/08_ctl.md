@@ -32,7 +32,7 @@ A worker that stops on a missing tool keeps its `require_tools` call. Install th
 | `red — a template copy older than template-core.sha256` | The repo predates the manifest. | Offer the same update. On the user's yes, also restore or record each local change. |
 | `red — a template copy whose shared helpers were changed` | A helper differs from the template. | Ask the user whether to restore it from `$skill/template/scripts/common/` or record it as an exception (below). |
 
-For a template copy, `verify` then lists each file of `ctl` and `scripts/` that is changed, removed or added. Give each one a reason in the report: a row of the delete table in `SKILL.md` § Bootstrapping, an `[ADAPT]` point, a rename, or a new worker. Restore any other change from the template.
+For a template copy, `verify` then lists each file of `ctl` and `scripts/` that is changed, removed or added. Give each one a reason in the report: a row of the delete table in `00_bootstrapping.md`, an `[ADAPT]` point, a rename, or a new worker. Restore any other change from the template.
 
 ### The template core in every repo
 
@@ -65,7 +65,7 @@ A repo whose `ctl` is not the template's is adopted only when the user says yes,
    | A verb that only prints that its work moved or ended | Deleted. |
 
 3. Move the logic out of the old router. An exported variable becomes a key in `.env.template`, or a line in the one worker that needs it. A loop over rungs is `ctl gate`. A script under `scripts/` in another language moves into the app that owns it, or is rewritten in Bash or TypeScript (§ Scripting languages).
-4. Delete the old `ctl` and `scripts/`, because git history keeps them and a second router is drift. Move `ctl` and `scripts/` from the stage into the repo. From the stage, take what the kept workers need: `.mise.toml` and `.env.template`, merged by hand with the repo's values, and `docker/` when the repo runs containers. Then apply the delete table in `SKILL.md` § Bootstrapping for what the repo does not have. A repo with no engines follows § Without a data core.
+4. Delete the old `ctl` and `scripts/`, because git history keeps them and a second router is drift. Move `ctl` and `scripts/` from the stage into the repo. From the stage, take what the kept workers need: `.mise.toml` and `.env.template`, merged by hand with the repo's values, and `docker/` when the repo runs containers. Then apply the delete table in `00_bootstrapping.md` for what the repo does not have. A repo with no engines follows § Without a data core.
 5. Add the mapped workers. Record in `AGENTS.md` each old verb with what it became, so people find their commands, and each exception.
 6. Run `mise trust`, `./ctl setup env`, `./ctl check`, `./ctl setup`, `./ctl gate`, then `verify`. Report the verb map, the verdict and each exit code.
 
