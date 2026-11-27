@@ -217,12 +217,13 @@ services:
 
   # ── schema, one-shot ──
   # The published SQLx image: the sqlx program and nothing else, built by the project-setup skill's repo
-  # (plugins/project-setup/images/psg-sqlx-migrate). The digest fixes what runs, so a later publish of the
-  # same tag changes nothing here. Each run mounts this checkout's migrations, so a new one needs no build,
-  # and one download serves every project on the machine.
+  # (plugins/project-setup/images/psg-sqlx-migrate). It names the stable tag and the digest stable held
+  # when this line was written. Docker runs the digest, so stable moving on changes nothing here until
+  # this line takes the new digest. Each run mounts this checkout's migrations, so a new one needs no
+  # build, and one download serves every project on the machine.
   migrate:
     <<: *oneshot
-    image: ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:0.9.1@sha256:9c3147e534d309a059b5744a8d4f25ff861edc010f321a7da3d3e4be82f8957e
+    image: ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:stable@sha256:9c3147e534d309a059b5744a8d4f25ff861edc010f321a7da3d3e4be82f8957e
     user: ${MIGRATE_USER:?ctl sets it to the user running ctl; run ctl check}   # reads what that user can read
     environment:                                # sqlx migrate run applies the pending files, then exits
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}

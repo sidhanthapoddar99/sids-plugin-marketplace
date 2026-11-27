@@ -100,7 +100,7 @@ The engines live directly in `base` with no ports. Two one-shot services live be
 
 | Service | Runs | Image |
 |---|---|---|
-| `migrate` | `sqlx migrate run` on `apps/database/postgres/migrations/`, mounted read-only from the checkout, each pending file in its own transaction | `ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<version>@sha256:<digest>`, published by this skill and downloaded when missing: `sqlx-cli` alone, one copy for every project on the machine, run as the caller's own user |
+| `migrate` | `sqlx migrate run` on `apps/database/postgres/migrations/`, mounted read-only from the checkout, each pending file in its own transaction | `ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:stable@sha256:<digest>`, published by this skill and downloaded when missing: `sqlx-cli` alone, one copy for every project on the machine, run as the caller's own user |
 | `neo4j-init` | `cypher-shell -f init.cypher` | the neo4j image, which ships the shell |
 
 Both run inside the compose network, so no engine port is published for them. Both are idempotent and exit 0 when applied. Every backend waits on them with `condition: service_completed_successfully`; the edge and the server frontend wait on a backend, so they wait too. Compose orders engines, schema, apps by itself. An app never migrates on its own boot. It waits.

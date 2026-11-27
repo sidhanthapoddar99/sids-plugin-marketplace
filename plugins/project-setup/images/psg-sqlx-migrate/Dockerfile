@@ -3,10 +3,11 @@
 # apps/database/postgres/migrations at /migrate/migrations, read-only, so one downloaded copy serves
 # every project and worktree on a machine, and a new migration needs no build.
 #
-# Published as ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<SQLX_VERSION> by
-# .github/workflows/psg-sqlx-migrate.yml, for linux/amd64 and linux/arm64, when this file changes on
-# main. A project's compose file names one published version by its digest, so a later publish never
-# changes what a project runs.
+# Published by .github/workflows/psg-sqlx-migrate.yml, for linux/amd64 and linux/arm64, when this file
+# changes on main: as ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<SQLX_VERSION>, a tag that never moves,
+# and as <major.minor>, stable and latest, which move to each new version. A version already published is
+# never built again, so a change here ships only with a new SQLX_VERSION. A project's compose file names
+# stable with a digest after it, so a later publish never changes what a project runs.
 #
 # The versions were the current releases when this file was last updated, not a requirement: move them
 # to the current stable release. The Rust image names a minor line, because any patch of it builds the

@@ -71,12 +71,15 @@ fingerprint protocol.
 
 The image holds no migration. Each run mounts the checkout's `migrations/` folder read-only, so a new
 migration needs no build. This skill publishes the image as
-`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<sqlx-cli version>`, for amd64 and arm64, from
-`images/psg-sqlx-migrate/Dockerfile` in the plugin folder, two levels above the skill folder.
-`docker/compose.base.yaml` names one published version by its digest, so that file alone decides what
-runs: a later publish of the same tag changes no project, and compose downloads the image once per
-machine, when it is missing. To move to a newer `sqlx-cli`, replace the `image:` line with the newer
-tag and its digest, then run `ctl db migrate check`. Compose's `migrate` service has no `build:`, so no
+`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate`, for amd64 and arm64, from
+`images/psg-sqlx-migrate/Dockerfile` in the plugin folder, two levels above the skill folder. Each
+version gets its exact tag, such as `0.9.1`, which never moves; `0.9`, `stable` and `latest` move to
+each new version. `docker/compose.base.yaml` names `stable` with a digest after it, and Docker runs the
+digest. So that file alone decides what runs: `stable` moving on changes no project, every machine runs
+the same bytes, and compose downloads the image once per machine, when it is missing. To move to a newer
+`sqlx-cli`, replace the digest in the `image:` line with the one `stable` names now
+(`docker buildx imagetools inspect ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:stable`), then run
+`ctl db migrate check`. Compose's `migrate` service has no `build:`, so no
 deploy's image retention lists it. The container runs as the user running `ctl` (`MIGRATE_USER`,
 `scripts/common/_images.sh`), so it reads every migration that user can, whatever the umask; when
 `ctl` runs as root it runs as `65532`, never as root. Because the files come from the checkout, a

@@ -2,7 +2,8 @@
 
 Relational schema changes are SQL migrations, applied by the SQLx command-line tool whatever
 the backends' language. It runs from a published image of about 11 MB that holds nothing else,
-`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate`, which `docker/compose.base.yaml` names by digest; no
+`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate`, which `docker/compose.base.yaml` names by its `stable`
+tag and the digest that tag held, so every machine runs the same bytes; no
 host CLI is needed. Each run mounts `postgres/migrations/` read-only, so a new migration needs no
 build, and one download serves every project on the machine. It runs as your own user, so it reads
 every migration you can.

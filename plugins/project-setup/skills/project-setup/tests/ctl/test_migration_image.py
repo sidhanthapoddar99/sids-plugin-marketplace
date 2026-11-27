@@ -133,6 +133,16 @@ def test_the_published_image_serves_amd64_and_arm64(image: str) -> None:
     assert {"linux/amd64", "linux/arm64"} <= platforms
 
 
+def test_the_pinned_digest_is_what_stable_names_in_the_registry(image: str) -> None:
+    """stable moves with each publish; the template's digest must follow it, or new projects start behind."""
+    if CANDIDATE:
+        pytest.skip("CTL_TEST_MIGRATION_IMAGE names a local build, which the registry has not tagged")
+    repository, pinned = COMPOSE_IMAGE.split(":stable@")
+    listing = docker("buildx", "imagetools", "inspect", f"{repository}:stable", "--format", "{{json .Manifest}}", timeout=120)
+    assert json.loads(listing.stdout)["digest"] == pinned, \
+        "stable has moved: put its new digest in the migrate service's image line in docker/compose.base.yaml"
+
+
 def test_the_callers_own_user_reads_what_the_default_user_cannot(db: Database) -> None:
     """ctl runs the container as its caller (MIGRATE_USER), so a strict umask cannot hide the files."""
     volume = f"ctl-test-migrate-{uuid.uuid4().hex[:8]}"
