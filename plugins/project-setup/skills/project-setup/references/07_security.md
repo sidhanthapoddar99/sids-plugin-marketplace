@@ -1,6 +1,6 @@
 # Security — the floor every product has
 
-The rules that hold regardless of size. Each row names where the control lives, because a control with no owner is a control nobody runs. Secrets storage and rotation: `02_env.md`. The edge: `03_routing.md`. Prod hardening: `09_production.md`.
+The rules that hold regardless of size. Each row names where the control lives, because a control with no owner is a control nobody runs. Secrets storage and rotation: `02_env.md`. The edge: `03_routing.md`. Prod hardening: `10_production.md`.
 
 ## The floor
 

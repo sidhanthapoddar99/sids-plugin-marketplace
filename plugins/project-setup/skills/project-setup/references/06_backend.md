@@ -7,7 +7,7 @@ The language is chosen in `04_stack.md`; the env contract is `02_env.md`; routin
 | Piece | Rule |
 |---|---|
 | One config loader | `config.py` / `config.rs` / `config.go`. Nothing else reads the environment or a file. `02_env.md`. |
-| `/health` and `/ready` | Two endpoints, two actions: `09_production.md` § Health. |
+| `/health` and `/ready` | Two endpoints, two actions: `10_production.md` § Health. |
 | Its own prefix | `<PIECE>_HOST/_PORT/_PREFIX` in `.env`; it binds `_PORT` and mounts `_PREFIX`. |
 | Rate limiting at the router | Keyed on the user or API key, never the raw IP for authenticated routes. `07_security.md`. |
 | One auth dependency | Every route that needs a user takes it, so the `AUTH_ENABLED` rules run in one place. The loader reads the switch. The dependency calls the framework-free rules. `14_development-sign-in.md`. |
@@ -56,7 +56,7 @@ Dev uses one reload workflow per service. Python can use `uvicorn --reload`; the
 | Go | One process, goroutines. Scale by replicas. |
 | Node | One process per container. Scale by replicas; never PM2 cluster mode inside a container the orchestrator also replicates. |
 
-Worker count matches the container's CPU limit (`09_production.md`): nine workers on two CPUs is context-switch thrash. Graceful shutdown in every language: stop accepting, drain in-flight, close pools (lifespan hooks), exit 0. `stop_grace_period` in compose ≥ the graceful timeout.
+Worker count matches the container's CPU limit (`10_production.md`): nine workers on two CPUs is context-switch thrash. Graceful shutdown in every language: stop accepting, drain in-flight, close pools (lifespan hooks), exit 0. `stop_grace_period` in compose ≥ the graceful timeout.
 
 ## Migrations
 
@@ -82,7 +82,7 @@ deploy's image retention lists it. The container runs as the user running `ctl` 
 `ctl` runs as root it runs as `65532`, never as root. Because the files come from the checkout, a
 deploy (`TAG=auto` or a pinned tag) refuses to start when the checkout's files under
 `MIGRATION_PATHS` are not the deployed commit's, an ignored file in the migrations folder included
-(`09_production.md`). A project that keeps Flyway, or another runner, changes the `migrate` service
+(`10_production.md`). A project that keeps Flyway, or another runner, changes the `migrate` service
 and `scripts/db/migrate.sh` to run it.
 
 Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.

@@ -1,6 +1,6 @@
 # Releases — versions, landing work, and what each release records
 
-A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `09_production.md`'s.
+A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `10_production.md`'s.
 
 ## The rule in one line
 

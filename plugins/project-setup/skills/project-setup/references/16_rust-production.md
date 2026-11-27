@@ -82,7 +82,7 @@ A Rust workspace writes many GB per build, and an SSD has a limited number of wr
 
 ## Checklist
 
-Walk this when the first Rust image ships (it joins `09_production.md` § Checklist):
+Walk this when the first Rust image ships (it joins `10_production.md` § Checklist):
 
 - [ ] the release profile above in every Rust workspace, and `wasm-opt = ["-O3"]` for every browser WASM crate
 - [ ] rust, wasm-pack and binaryen pinned in `.mise.toml` and the Dockerfile, with the binaryen download checked by SHA-256; `ctl check` green

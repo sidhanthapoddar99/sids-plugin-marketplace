@@ -16,9 +16,9 @@ A repo meets the pages in this order. Each stage adds to the one before and repl
 
 | Stage | What joins | Pages |
 |---|---|---|
-| Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`08`, `11`; `project-testing` `01`–`02` |
+| Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`09`, `11`; `project-testing` `01`–`02` |
 | Parallel work | worktrees on warm slots, gate receipts, `ctl merge` | `13`, `15`; `project-testing` `03` |
-| First deploy | the production checklist, the security review, the `audit` and `build` rungs | `09`, `07`, `12`; `project-testing` `04` |
+| First deploy | the production checklist, the security review, the `audit` and `build` rungs | `10`, `07`, `12`; `project-testing` `04` |
 | Production line | versions set at merge, a version log, release builds that are small and fast | `15`, `16` |
 
 The process lives in `ctl`, not in the brief. When a habit keeps coming back, such as a gate run three times or a version raised in every commit, the fix is a `ctl` step or a `ctl check` rule, because a rule an agent must remember drifts and a rule `ctl` runs does not.
@@ -52,9 +52,9 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 | What must be safe | `references/07_security.md` |
 | How development runs without sign-in: `AUTH_ENABLED` and the reserved `default` user | `references/14_development-sign-in.md` |
 | What do I type | `references/08_ctl.md` |
-| How `ctl up` assembles a stack: configs, modifiers, services, presets, include | `references/08a_ctl_docker.md` |
+| How `ctl up` assembles a stack: configs, modifiers, services, presets, include | `references/09_ctl_docker.md` |
 | Where worktrees live; warm slots, `ctl worktree`, a slot's `.env`, the trim, disk wear | `references/13_worktree.md` |
-| What makes it prod | `references/09_production.md` |
+| What makes it prod | `references/10_production.md` |
 | How HTTP exposure and TLS are configured | `references/12_http-and-tls.md` |
 | Is it green: tests, the gate ladder and its modes, TESTING settings, gate receipts, review passes | the `project-testing` skill, `project-testing/SKILL.md` |
 | How versions move and work lands: numbering, `ctl merge`, the version step, packages, the version log | `references/15_releases.md` |
@@ -74,7 +74,7 @@ The fallback for a question no page covers. Each line points at the page that ow
 2. **One entrypoint, `ctl`** (`08_ctl.md`). A worker is a script under `scripts/` that one verb runs; a rung is one step of `ctl gate`. A rung calls the same worker the dev verb calls, so the check and the loop cannot drift.
 3. **Same-origin routing** (`03_routing.md`). Production uses one origin. Each frontend's development server proxies backend prefixes, so browser API calls stay relative without CORS. Cross-frontend development flows needing a shared origin require an explicit gateway.
 4. **One environment contract, grouped by kind** (`02_env.md`). Root `.env` settings use the grouped `.env.template` contract; backend defaults live in `config.yaml`. See the page for loading and exposure boundaries.
-5. **Base is prod** (`08a_ctl_docker.md`, `09_production.md`). A config (`compose.<name>.yaml`, `base` is the whole stack) has no ports and modifiers add exposure, because compose lists only union, so exposure can only be added, never removed.
+5. **Base is prod** (`09_ctl_docker.md`, `10_production.md`). A config (`compose.<name>.yaml`, `base` is the whole stack) has no ports and modifiers add exposure, because compose lists only union, so exposure can only be added, never removed.
 6. **Promote when shared, never before** (`11_conventions.md`). A thing moves up a scope at its second consumer, because a premature package is a second manifest to keep green for nothing.
 7. **Convergence is the design** (`05_frontend.md`). Tokens and a typography allowlist in `AGENTS.md` override `frontend-design` once they exist, because a bold new look on every page is drift, not design.
 8. **Green means a `ctl gate` run passed over the whole change** (`project-testing/references/01_static-checks.md` § Rules). The floor is four rungs that cost seconds; every further rung, hook and suite is the user's call, because a prototype pays for each on every commit.

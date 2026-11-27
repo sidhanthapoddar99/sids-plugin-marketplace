@@ -111,4 +111,4 @@ A review pass is a check by a second party, a person or another model, on a froz
 
 For any structural decision this brief does not cover, or when a rule here looks wrong, load the `project-setup` skill and follow it. Do not improvise a pattern inline, because a pattern with no home cannot be found by the next agent. For a test, a red or slow gate, or a review pass, load the `project-testing` skill. Its `references/04_review.md` is the full catalogue of review passes.
 
-Before the first public deploy, load the `project-setup` skill and walk `references/09_production.md` § Checklist with the user. The gate ladder above is the prototype floor. That checklist is where the `audit` and `build` rungs, the security review and the hooks join, and each joins on the user's yes.
+Before the first public deploy, load the `project-setup` skill and walk `references/10_production.md` § Checklist with the user. The gate ladder above is the prototype floor. That checklist is where the `audit` and `build` rungs, the security review and the hooks join, and each joins on the user's yes.

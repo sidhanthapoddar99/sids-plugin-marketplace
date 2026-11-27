@@ -127,7 +127,7 @@ Each of these means a rule was broken somewhere else. Find that place.
 | a password in `config.yaml` | secrets in `.env` only |
 | a `VITE_*` key in `.env`, or an env file inside a frontend | a frontend has no env file; its prefix comes from `.env` |
 | `sqlx migrate run`, `sqlx::migrate!()` or `create_all()` in an application's Dockerfile `CMD` or startup | migrations are an explicit step, the `migrate` one-shot (`06_backend.md`) |
-| `ports:` in any config `compose.<name>.yaml` | exposure by modifier only (`08a_ctl_docker.md`) |
+| `ports:` in any config `compose.<name>.yaml` | exposure by modifier only (`09_ctl_docker.md`) |
 | `../` in a compose file | root-relative paths |
 | `package.json` at the root or in `apps/` | no workspace (`01_layout.md`) |
 | a second nginx service | the `web` image is the edge |
@@ -156,6 +156,6 @@ Check the layers in this order and report every one of them, lowest first, becau
 4. Stack: choices against the list and against the recorded choices (`04_stack.md`)
 5. Frontend and backend internals (`05_frontend.md`, `06_backend.md`)
 6. Security floor (`07_security.md`)
-7. Production settings (`09_production.md`)
+7. Production settings (`10_production.md`)
 8. Verification: the ladder and the static rungs (`project-testing/references/01_static-checks.md`), test placement (`project-testing/references/02_dynamic-tests.md`), the review passes (`project-testing/references/04_review.md`)
 9. This file.

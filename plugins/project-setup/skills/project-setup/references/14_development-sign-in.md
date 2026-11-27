@@ -63,7 +63,7 @@ Under `FALSE`, the backend logs one warning at startup, so the mode shows in eve
 | `Origin` | The header is absent, or names a loopback host. `null` fails. | A page on another site that sends a request from the developer's browser. |
 | `Sec-Fetch-Site` | The header is absent, or is not `cross-site`. | The same, for a request without `Origin`, such as an image tag. |
 
-No check can see a proxy on the same host that adds no forwarding header and sends a loopback `Host`. That is why a deployed backend runs `TRUE`, inside a container or not (`09_production.md` § Checklist).
+No check can see a proxy on the same host that adds no forwarding header and sends a loopback `Host`. That is why a deployed backend runs `TRUE`, inside a container or not (`10_production.md` § Checklist).
 
 A frontend dev server is such a proxy. It turns a request from any address it listens on into a loopback request, and Next.js copies the client's own `Host` into `X-Forwarded-Host`, so a device on the network that sends `Host: localhost` passes every check. So every dev server binds loopback only: the Vite configs set `server.host` to `127.0.0.1`, and the Next.js apps run `next dev --hostname 127.0.0.1`. A dev server that listens on every interface gives the reserved user to anyone on the network.
 

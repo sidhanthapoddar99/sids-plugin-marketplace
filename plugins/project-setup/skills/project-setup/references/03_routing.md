@@ -61,7 +61,7 @@ The backend runs elsewhere: a managed service, another host, another repo. The b
 
 CORS never appears: the edge talks to the remote backend, not the browser. The same holds in reverse, when the frontend is the remote piece: that repo's edge proxies to this backend's public host.
 
-When only the database is elsewhere (managed Postgres), the same modifier re-points `DATABASE_URL`. Local database services are then not started: take them out of the default on the `DATA_SVCS_STR` line in `_lib.sh`, or export `DATA_SVCS=`, and remove the unused local engine and migration services from `base` (`08a_ctl_docker.md` § Worked example).
+When only the database is elsewhere (managed Postgres), the same modifier re-points `DATABASE_URL`. Local database services are then not started: take them out of the default on the `DATA_SVCS_STR` line in `_lib.sh`, or export `DATA_SVCS=`, and remove the unused local engine and migration services from `base` (`09_ctl_docker.md` § Worked example).
 
 ## Case 3 — several frontends
 
