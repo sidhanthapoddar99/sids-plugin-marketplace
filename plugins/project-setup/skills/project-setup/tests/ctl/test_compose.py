@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "template"
+PUBLISHED_DOCKERFILE = Path(__file__).resolve().parents[4] / "images/psg-sqlx-migrate/Dockerfile"
 
 
 @pytest.fixture
@@ -108,12 +109,12 @@ def test_ctl_and_raw_compose_mount_the_same_storage(compose_root: Path, base: st
 
 
 def test_the_migration_image_is_the_published_one_and_mounts_the_checkouts_migrations(compose_root: Path) -> None:
-    """The published image's stable tag, pinned by digest, outside REGISTRY and TAG; the SQL comes from the checkout.
-
-    test_migration_image.py proves the digest is what stable names and that it runs the Dockerfile's sqlx-cli.
-    """
+    """The published image, its version tag pinned by digest, outside REGISTRY and TAG; the SQL comes from the checkout."""
     migrate = render(compose_root, "base")["services"]["migrate"]
-    assert re.fullmatch(r"ghcr\.io/sidhanthapoddar99/psg-sqlx-migrate:stable@sha256:[0-9a-f]{64}", migrate["image"]), migrate["image"]
+    match = re.fullmatch(r"ghcr\.io/sidhanthapoddar99/psg-sqlx-migrate:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", migrate["image"])
+    assert match, migrate["image"]
+    # the tag is the version the image's Dockerfile builds, so the line says which sqlx-cli runs
+    assert f"\nARG SQLX_VERSION={match.group(1)}\n" in PUBLISHED_DOCKERFILE.read_text()
     assert "build" not in migrate                                  # downloaded, never built here
     assert migrate.get("pull_policy", "missing") == "missing"      # a missing image downloads once
     uid = os.getuid()

@@ -2,8 +2,8 @@
 # project runs, from plugins/project-setup/images/psg-sqlx-migrate/Dockerfile.
 #
 # Tags: <SQLX_VERSION> such as 0.9.1 never moves once published. <major.minor> such as 0.9, stable
-# and latest move to each new version. A project names stable with a digest after it, so a moved tag
-# changes no project until its compose file takes the new digest.
+# and latest move to each new version. A project names the version tag with its digest after it, so a
+# moved tag changes no project until its compose file takes the new version and digest.
 #
 # A version already in the registry is not built again: the run only points the moving tags at it.
 # So a Dockerfile change ships only with a new SQLX_VERSION, and 0.9.1 always means the same bytes.
@@ -181,6 +181,6 @@ jobs:
           {
             echo "Published \`$IMAGE:$VERSION@$digest\`, also tagged \`$MINOR\`, \`stable\` and \`latest\`."
             echo
-            echo "A project pins \`$IMAGE:stable@$digest\`."
+            echo "A project pins \`$IMAGE:$VERSION@$digest\`."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "$IMAGE:stable@$digest"
+          echo "$IMAGE:$VERSION@$digest"

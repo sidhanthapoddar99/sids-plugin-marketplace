@@ -74,10 +74,12 @@ migration needs no build. This skill publishes the image as
 `ghcr.io/sidhanthapoddar99/psg-sqlx-migrate`, for amd64 and arm64, from
 `images/psg-sqlx-migrate/Dockerfile` in the plugin folder, two levels above the skill folder. Each
 version gets its exact tag, such as `0.9.1`, which never moves; `0.9`, `stable` and `latest` move to
-each new version. `docker/compose.base.yaml` names `stable` with a digest after it, and Docker runs the
-digest. So that file alone decides what runs: `stable` moving on changes no project, every machine runs
-the same bytes, and compose downloads the image once per machine, when it is missing. To move to a newer
-`sqlx-cli`, replace the digest in the `image:` line with the one `stable` names now
+each new version. `docker/compose.base.yaml` names the version tag with its digest after it, such as
+`0.9.1@sha256:…`, and Docker runs the digest. So that file alone decides what runs and says which
+`sqlx-cli` it is: a later publish changes no project, every machine runs the same bytes, and compose
+downloads the image once per machine, when it is missing. A plain moving tag such as `stable` would leave
+each machine on whatever it pulled first. To move to a newer `sqlx-cli`, put the version and digest that
+`stable` names now in the `image:` line
 (`docker buildx imagetools inspect ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:stable`), then run
 `ctl db migrate check`. Compose's `migrate` service has no `build:`, so no
 deploy's image retention lists it. The container runs as the user running `ctl` (`MIGRATE_USER`,
