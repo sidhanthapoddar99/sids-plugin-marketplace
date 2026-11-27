@@ -1,12 +1,12 @@
 ---
 name: project-setup
 description: >-
-  Use this skill to bootstrap, audit or restructure a repo, to grow it into a production line, or to answer where code and configuration belong mid-task. It owns apps/, apps/packages/, data/, logs/, one ignored root .env and committed .env.template grouped by kind, backend config.yaml, single-origin routing, Docker Compose configs and modifiers, services and presets, and ctl (dev, up, db migrate, manage, merge, worktree), copied from the template, never rewritten. Covers stack choices, frontend and backend folder shapes, tokens.css and typography rules, schema ownership, security, development sign-in (AUTH_ENABLED), production, versions and releases set at merge, Rust and WASM release builds (profile, wasm-opt, image caches, binary size), worktrees in .worktrees/, and the AGENTS.md and CLAUDE.md contract. Use when adding a frontend, a backend or a ctl verb, changing ctl, scripts/ or these boundaries, when merges feel slow, or when shipping, versioning or slimming a build. Skip tests, the gate ladder and review passes (project-testing), implementation inside one file, migration SQL, docs content (agent-ks), instruction wording (instruction-writing), Kubernetes and cloud deploy targets.
+  Use this skill to bootstrap, audit or restructure a repo, to grow it into a production line, or to answer where code and configuration belong mid-task. It owns apps/, apps/packages/, data/, logs/, one ignored root .env and committed .env.template grouped by kind, backend config.yaml, single-origin routing, Docker Compose configs and modifiers, services and presets, and ctl (dev, up, db migrate, manage, merge, worktree), copied from the template, never rewritten. Covers stack choices, frontend and backend folder shapes, tokens.css and typography rules, schema ownership, security, development sign-in (AUTH_ENABLED), production, versions and releases set at merge, GitHub Actions (the CI gate workflow; publishing to npm, crates.io, PyPI, ghcr.io or a GitHub Release by trusted publishing; what counts as a release and gets a tag; GitHub's limits and costs), Rust and WASM release builds (profile, wasm-opt, image caches, binary size), worktrees in .worktrees/, and the AGENTS.md and CLAUDE.md contract. Use when adding a frontend, a backend or a ctl verb, changing ctl, scripts/ or these boundaries, when merges feel slow, when setting up CI or publishing a package or image, or when shipping, versioning or slimming a build. Skip tests, the gate ladder and review passes (project-testing), implementation inside one file, migration SQL, docs content (agent-ks), instruction wording (instruction-writing), Kubernetes and cloud deploy targets.
 ---
 
 # project-setup
 
-One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the seventeen pages under `references/`. This file is the workflow and the map.
+One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the eighteen pages under `references/`. This file is the workflow and the map.
 
 Tests, the gate ladder, test speed and review passes belong to the sibling skill `project-testing`. Its folder sits beside this skill's folder, under the plugin's `skills/`. A path that starts with `project-testing/` is in that folder.
 
@@ -19,7 +19,7 @@ A repo meets the pages in this order. Each stage adds to the one before and repl
 | Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`09`, `11`; `project-testing` `01`–`02` |
 | Parallel work | worktrees on warm slots, gate receipts, `ctl merge` | `13`, `15`; `project-testing` `03` |
 | First deploy | the production checklist, the security review, the `audit` and `build` rungs | `10`, `07`, `12`; `project-testing` `04` |
-| Production line | versions set at merge, a version log, release builds that are small and fast | `15`, `16` |
+| Production line | versions set at merge, a version log, release builds that are small and fast, CI and releases on GitHub | `15`, `16`, `17` |
 
 The process lives in `ctl`, not in the brief. When a habit keeps coming back, such as a gate run three times or a version raised in every commit, the fix is a `ctl` step or a `ctl check` rule, because a rule an agent must remember drifts and a rule `ctl` runs does not.
 
@@ -27,7 +27,7 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 
 1. Read `AGENTS.md` at the repo root when it exists. It records the choices this repo has already made, and a recorded choice is never a finding.
 2. In an existing target repo, inspect the root and the directory hierarchy of paths in scope for `CLAUDE.md`. Handle any found file under `references/11_conventions.md` § The agent brief.
-3. Find the page that owns the question in the table below. Read that page, not the set, because each page owns one question and the set is about 2,300 lines.
+3. Find the page that owns the question in the table below. Read that page, not the set, because each page owns one question and the set is about 2,500 lines.
 4. Find the skill folder, the folder that holds this `SKILL.md`, because every runnable file comes from its `template/`, and its `scripts/template.sh` copies and checks them. Below, `<skill folder>` stands for its path. Claude Code prints the folder on the first line of the loaded skill, as `Base directory for this skill: <path>`. Codex lists each skill with the path of its `SKILL.md`. When that path starts with an alias such as `r3/`, replace the alias with the folder the skills catalogue maps it to. On another host, take the folder of the `SKILL.md` file you opened. `test -f <skill folder>/template/ctl` confirms the folder. If you cannot find it, stop and ask the user for the path.
 5. In an existing repo, run `bash <skill folder>/scripts/template.sh verify .` once before you add an app or a verb, or change `ctl` or `scripts/`. A hand-made `ctl` looks like the template's from outside, and each change to it spreads the drift this skill prevents. The first line of the output is the verdict.
    - `green`: `ctl` and its shared helpers, the files in `scripts/common/`, are the template's. Extend them as `references/08_ctl.md` § Extending the copied router says.
@@ -60,10 +60,11 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 | Is it green: tests, the gate ladder and its modes, TESTING settings, gate receipts, review passes | the `project-testing` skill, `project-testing/SKILL.md` |
 | How versions move and work lands: numbering, `ctl merge`, the version step, packages, the version log | `references/15_releases.md` |
 | How a Rust server or WASM module ships small and fast: the release profile, `wasm-opt`, image stages and caches, disk wear | `references/16_rust-production.md` |
+| What runs on GitHub: the CI gate, publishing a package, an image or files, what counts as a release, GitHub's limits | `references/17_github.md`; the workflow files are in `github/workflows/` |
 | What holds everywhere; the audit order | `references/11_conventions.md` |
 | Example of a collaborative editor with shared browser/server WASM and intent synchronization | `references/examples/shared-wasm-document-engine.md` (optional example, not a prescribed stack) |
 
-`template/` is the floor of the tree. `ctl`, `scripts/`, `docker/`, the env template and `AGENTS.md` are real and run. The app folders under `apps/` are shape only: each file's comment states what it holds, and the code is written per project. A page may name a file the template does not carry, such as `gunicorn.conf.py` or `lib/theme.ts`. Those are written per project too. `template/ctl --help` is the verb list.
+`template/` is the floor of the tree. `ctl`, `scripts/`, `docker/`, the env template and `AGENTS.md` are real and run. The app folders under `apps/` are shape only: each file's comment states what it holds, and the code is written per project. A page may name a file the template does not carry, such as `gunicorn.conf.py` or `lib/theme.ts`. Those are written per project too. `template/ctl --help` is the verb list. `github/workflows/` holds the GitHub Actions files a project copies on the user's word (`references/17_github.md`).
 
 For changes to ctl’s environment loader, run the [ctl tooling tests](tests/ctl/README.md).
 

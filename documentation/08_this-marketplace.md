@@ -26,6 +26,7 @@ sids-plugin-marketplace/
 │   │   │   ├── project-setup/
 │   │   │   │   ├── SKILL.md
 │   │   │   │   ├── references/
+│   │   │   │   ├── github/         # GitHub Actions files a project copies on the user's word
 │   │   │   │   └── template/       # the floor every repo starts from
 │   │   │   └── project-testing/    # tests, the gate ladder and review passes; uses project-setup's template
 │   │   │       ├── SKILL.md

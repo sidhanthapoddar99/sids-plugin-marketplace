@@ -10,10 +10,11 @@ The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one 
 |---|---|
 | `skills/project-setup/SKILL.md` | The workflow for each mode, the page table, and the pointers into the template |
 | `skills/project-setup/scripts/template.sh` | Copies `template/` into a repo, and verifies a repo's `ctl` and shared helpers against it. Runs the same on Claude Code and Codex |
-| `skills/project-setup/references/00_bootstrapping.md` to `16_rust-production.md` | Seventeen pages. Each owns one question: bootstrapping, layout, env, routing, stack, frontend, backend, security, `ctl`, the compose model of `ctl up`, production, conventions and audit order, HTTP and TLS, worktrees, development sign-in, releases, Rust and WASM production builds |
+| `skills/project-setup/references/00_bootstrapping.md` to `17_github.md` | Eighteen pages. Each owns one question: bootstrapping, layout, env, routing, stack, frontend, backend, security, `ctl`, the compose model of `ctl up`, production, conventions and audit order, HTTP and TLS, worktrees, development sign-in, releases, Rust and WASM production builds, and GitHub (the CI gate, publishing, what counts as a release, GitHub's limits) |
 | `skills/project-testing/SKILL.md` | The workflow for tests and the gate, the page table, and what to do when a gate is red, slow or stuck |
 | `skills/project-testing/references/01_static-checks.md` to `05_state-machines.md` | Five pages: the ladder and static checks, dynamic tests, test speed and resources, review passes, and implicit state machines (finding them, the explicit forms, converting one with its tests) |
 | `skills/project-setup/template/` | The floor of the tree. `ctl`, `scripts/`, `docker/`, the env template, `AGENTS.md` and `CLAUDE.md` are real and run. The app folders are shape only |
+| `skills/project-setup/github/workflows/` | GitHub Actions files a project copies on the user's word: `gate.yml`, and `release-npm`, `release-crate`, `release-pypi`, `release-image` and `release-files`, each publishing one part by trusted publishing, then tagging it |
 | `../../evals/project-setup/` | The test prompts and fixtures used to check the skill with skill-creator. Kept outside the plugin so installs do not carry them |
 
 ## What the template gives you

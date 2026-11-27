@@ -103,4 +103,9 @@ while IFS= read -r line; do
 done <<<"$versions"
 ok "$default is at $(wt_short "$main_tree" HEAD) — push it with: git push --follow-tags origin $default"
 grep -q '→' <<<"$versions" && say "  record each new version in the changelog or version log the project keeps"
+# A repo with release workflows releases on the push: the gate runs in CI, then each workflow
+# publishes its part's new version and tags it.
+if grep -q '→' <<<"$versions" && compgen -G "$main_tree/.github/workflows/release-*.yml" >/dev/null; then
+  say "  the push releases: after the CI gate passes, .github/workflows/release-*.yml publish each new version and tag it"
+fi
 exit 0

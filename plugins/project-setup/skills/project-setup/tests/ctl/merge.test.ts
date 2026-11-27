@@ -81,6 +81,20 @@ test('one part: shipped code raises the patch number once in a Release commit; a
   expect(manifest).toContain('"x": "1.2.3"');
 });
 
+test('with release workflows, a merge that sets a version says the push releases; without them it does not', () => {
+  versionParts('web apps/web/package.json'); land('versioned');
+  put(join(slot(), 'apps/web/src/feature.ts'), 'export {};\n'); commitAll(slot(), 'feature');
+  const plain = ctl(['merge', 'work']);
+  expect(plain.code, plain.err).toBe(0);
+  expect(plain.out).not.toContain('the push releases');
+  put(join(root, '.github/workflows/release-web.yml'), 'name: release-web\n'); commitAll(root, 'release workflow');
+  git(slot(), 'merge', '-q', 'main');
+  put(join(slot(), 'apps/web/src/more.ts'), 'export {};\n'); commitAll(slot(), 'more');
+  const released = ctl(['merge', 'work']);
+  expect(released.code, released.err).toBe(0);
+  expect(released.out).toContain('the push releases: after the CI gate passes');
+});
+
 test('a test-only or docs-only branch sets no version, --minor raises the minor number, and a hand-raised version is kept', () => {
   versionParts('web apps/web/package.json'); land('versioned');
   put(join(slot(), 'apps/web/src/page.test.ts'), 'test\n'); put(join(slot(), 'apps/web/README.md'), 'notes\n'); commitAll(slot(), 'tests');

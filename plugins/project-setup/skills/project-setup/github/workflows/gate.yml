@@ -1,0 +1,56 @@
+# gate — the CI gate: the ladder a person runs with ctl gate, on a clean machine, for every pull
+# request and every push to the default branch. The release workflows start only after it passes on
+# the default branch. Copy it to .github/workflows/gate.yml on the user's word and record it in
+# AGENTS.md (project-setup references/17_github.md § The CI gate).
+#
+# [ADAPT] the default branch below, and timeout-minutes once a real run shows how long the gate takes.
+name: gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Every other run has a group of its own, so none
+# is ever cancelled or dropped from the queue, because each push decides whether its commit releases.
+concurrency:
+  group: gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}   # the repo's .mise.toml has an [env] block
+  WORKTREE_ONLY: "0"                                   # a CI clone is a main tree with no slots
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0             # --delta needs the history back to its base
+          persist-credentials: false
+      # mise only; ctl setup installs the tools, and the cache keeps them for the next run.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache_save_post: true
+      - name: Set up the repo
+        run: ./ctl setup
+      - name: Run the gate
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is checked against its target branch, a push against the commit the branch
+          # held before it. A base CI cannot find, such as a new branch or a force push, checks all.
+          if [[ $EVENT == pull_request ]]; then exec ./ctl gate --delta "origin/$BASE_REF"; fi
+          if [[ $EVENT == push && ! $BEFORE =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            exec ./ctl gate --delta "$BEFORE"
+          fi
+          exec ./ctl gate --all

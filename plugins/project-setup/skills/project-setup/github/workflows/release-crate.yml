@@ -1,0 +1,116 @@
+# release-crate — publish one part to crates.io, by trusted publishing: crates.io trusts this workflow
+# and gives it a token that lives 30 minutes, so no token is stored anywhere. Copy it to
+# .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, do the one-time
+# setup on crates.io, and record it in AGENTS.md (project-setup references/17_github.md § crates.io).
+#
+# It runs after the gate passes on the default branch, or by hand. The version is the part's version
+# as ctl merge set it. A version crates.io already has is never published again, so a rerun is safe;
+# then the run only makes sure the tag and the GitHub Release exist.
+name: release-crate
+
+on:
+  workflow_run:
+    workflows: [gate]
+    types: [completed]
+    branches: [main]           # [ADAPT] the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time publishes. GitHub keeps one queued run per group and drops the older, so a run that
+# will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
+# a run that releases.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+  CRATE: <crate>                        # [ADAPT] the crate's name, as cargo publish -p takes it
+  DIR: apps/<app>                       # [ADAPT] the folder of the crate, or of its Cargo workspace
+
+jobs:
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0             # a tag: part reads its version from the tags
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - id: plan
+        run: |
+          sha=$(git rev-parse HEAD)
+          version=$(bash scripts/release/versions.sh --current "$PART")
+          # The crate must be this part, before the registry is asked about it.
+          got=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg c "$CRATE" '.packages[] | select(.name == $c) | .version') \
+            || { echo "::error::no crate $CRATE under $DIR"; exit 1; }
+          [[ $got == "$version" ]] || { echo "::error::the crate $CRATE is $got, but $PART is $version; CRATE names another part's crate"; exit 1; }
+          state=$(bash scripts/release/published.sh crate "$CRATE" "$version")
+          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
+          echo "$CRATE $version is $state"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # [ADAPT] environment: release — on a public repository, or on Pro or Team, to make a person approve
+    # each publish; name the same environment in the trusted-publisher setting on crates.io.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: rust
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        working-directory: ${{ env.DIR }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked -p "$CRATE"
+
+  release:
+    needs: [plan, publish]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - name: Tag the version and create its GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: bash scripts/release/github-release.sh "$PART"   # [ADAPT] --changelog <file> for a part with its own

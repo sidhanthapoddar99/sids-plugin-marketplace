@@ -1,0 +1,137 @@
+# release-files — publish one part as files on a GitHub Release, such as a CLI's binaries, a desktop
+# installer or a WASM bundle, for a part that has no package registry. Copy it to
+# .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, and record it in
+# AGENTS.md (project-setup references/17_github.md § Files on a GitHub Release).
+#
+# It runs after the gate passes on the default branch, or by hand. The version is the part's version
+# as ctl merge set it, and the release is the publish: a version whose release exists is never built
+# again, so a rerun is safe.
+name: release-files
+
+on:
+  workflow_run:
+    workflows: [gate]
+    types: [completed]
+    branches: [main]           # [ADAPT] the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time publishes. GitHub keeps one queued run per group and drops the older, so a run that
+# will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
+# a run that releases.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+
+jobs:
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0             # a tag: part reads its version from the tags
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          version=$(bash scripts/release/versions.sh --current "$PART")
+          tag=$(bash scripts/release/versions.sh --tag "$PART")
+          state=$(bash scripts/release/published.sh github-release "$GITHUB_REPOSITORY" "$tag")
+          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
+          echo "$PART $version is $state"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:                 # [ADAPT] one row per file people download; macOS minutes cost more in a private repository
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: rust
+      - name: Build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          # [ADAPT] the build. This one is a Rust CLI named after the part; put every file people
+          # download in dist/, named with the part, the version and the target.
+          cargo build --release --locked -p "$PART"
+          mkdir -p dist
+          tar -C target/release -czf "dist/$PART-$VERSION-$TARGET.tar.gz" "$PART"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: files-*
+          merge-multiple: true
+      - name: Write the checksums
+        if: needs.build.result == 'success'
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS
+      - name: Tag the version and create its GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: bash scripts/release/github-release.sh "$PART" dist/*   # a release that exists already needs no files   # [ADAPT] --changelog <file> for a part with its own

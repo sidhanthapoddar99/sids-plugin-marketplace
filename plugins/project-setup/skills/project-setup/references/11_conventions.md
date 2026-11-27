@@ -22,7 +22,7 @@ The brief is a contract, not a welcome note. Skills are not always loaded; the b
 
 | Section | Holds |
 |---|---|
-| Recorded choices | One table: layout shape (single frontend / group), backend role, identity planes, migration style, theme modes, protection tier, ladder rungs, source-only or published. Audits compare the repo against this table, not against the canon. A chosen variant is not drift. |
+| Recorded choices | One table: layout shape (single frontend / group), backend role, identity planes, migration style, theme modes, protection tier, ladder rungs, source-only or published, CI and release workflows. Audits compare the repo against this table, not against the canon. A chosen variant is not drift. |
 | Skeletons | The resolved tree for this repo: which domains, which modules, which packages. Names, not placeholders. |
 | Tripwires | The numbers below, plus any this repo tightened. Crossing one obligates the restructure **or a deferral recorded in the tracker** (what, until when). Silent growth past a tripwire is the failure this section exists to catch. |
 | Styling | The typography allowlist and the emphasis weight, resolved; the precedence rule over `frontend-design` (`05_frontend.md`). |

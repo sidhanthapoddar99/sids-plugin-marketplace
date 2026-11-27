@@ -34,6 +34,7 @@ These bind every agent on every change.
 | Gate ladder | `lint typecheck test check` |
 | Optional pieces added | `<none · git hooks · memory/ · browser suite>` |
 | Package stage | `<not a library · source-only (private) · published>` |
+| CI and releases | `<none · gate.yml · gate.yml + release-<kind>.yml per released part: <part> → <registry>>` |
 
 ## Skeletons
 

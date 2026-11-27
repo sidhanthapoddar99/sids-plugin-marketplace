@@ -1,6 +1,6 @@
 # Releases — versions, landing work, and what each release records
 
-A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `10_production.md`'s.
+A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `10_production.md`'s. Which versions become releases, and how CI publishes them, is `17_github.md`.
 
 ## The rule in one line
 
@@ -27,7 +27,7 @@ The one way work reaches the default branch. In the worktree that holds `<branch
 1. merges the default branch into `<branch>` when the branch does not already contain it. A conflict stops the run with nothing half merged;
 2. runs the version step, `scripts/release/versions.sh`, and commits what it sets as `Release: <versions>`;
 3. runs one gate, `ctl gate --delta <default branch>`, on the merged tree, with `CTL_MERGE=1` in its environment;
-4. fast-forwards the main tree's default branch to `<branch>`, and creates the tag of each part whose version is a git tag.
+4. fast-forwards the main tree's default branch to `<branch>`, and creates the tag of each part whose version is a git tag. Every other part's tag is made by its release workflow after it publishes (`17_github.md` § Versions, tags and releases).
 
 It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` prints the plan and the versions it would set.
 
@@ -79,6 +79,10 @@ The extension keeps the rule: each trigger is a fact the code can read, so no ag
 - A published crate runs `cargo semver-checks` before its version is set, because it reads the public API and says whether the change is major. Choose `--major=<part>` when it says so.
 - A source-only package (`11_conventions.md`) carries no version of its own; the product's version covers it.
 
+## Releases
+
+A version becomes a release when it leaves the repo: a registry has it, or a GitHub Release carries its files. A release workflow on GitHub does that after the push, and only then creates the part's tag, so a tag always names something people can get. A part with no release workflow has versions and no releases. `ctl` has no publish verb, because publishing needs registry trust that only CI holds. The whole flow, the workflow files and GitHub's limits: `17_github.md`.
+
 ## What each release records
 
 - A changelog or version log entry per new version: what changed for people, and, for a speed or size change, the measured number with the commit that measured it. Write it in the docs repo or `CHANGELOG.md`, as the brief records. `ctl merge` prints the reminder after a version moves.
@@ -95,3 +99,4 @@ The same ideas, under the names other tools use, so a reader can look them up:
 | versions set when landing, not per commit | release automation | release-please, changesets, release-plz (Rust) |
 | skip a tree that already passed | build or test result caching keyed by inputs | Bazel, Nx, Turborepo |
 | the API check before a published crate's version | semver linting | cargo-semver-checks |
+| CI publishes with no stored token; the registry trusts the workflow | trusted publishing (OIDC) | npm, crates.io, PyPI trusted publishers |

@@ -1,0 +1,144 @@
+# release-npm — publish one part to npm, by trusted publishing: npm trusts this workflow, so no
+# token is stored anywhere. Copy it to .github/workflows/release-<part>.yml on the user's word, fill the
+# [ADAPT] values, do the one-time setup on npmjs.com, and record it in AGENTS.md (project-setup
+# references/17_github.md § npm).
+#
+# It runs after the gate passes on the default branch, or by hand. The version is the part's version
+# as ctl merge set it. A version the registry already has is never published again, so a rerun is
+# safe; then the run only makes sure the tag and the GitHub Release exist.
+#
+# npmjs.com packages here are public. A private package goes to GitHub Packages: set NPM_REGISTRY to
+# https://npm.pkg.github.com; the package must be scoped to the repository's owner (@owner/name).
+name: release-npm
+
+on:
+  workflow_run:
+    workflows: [gate]
+    types: [completed]
+    branches: [main]           # [ADAPT] the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time publishes. GitHub keeps one queued run per group and drops the older, so a run that
+# will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
+# a run that releases.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+  DIR: apps/packages/<name>             # [ADAPT] the folder that holds the package's package.json
+  NPM_REGISTRY: https://registry.npmjs.org   # [ADAPT] or https://npm.pkg.github.com
+
+jobs:
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read           # the release check on GitHub Packages
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      state: ${{ steps.plan.outputs.state }}
+      name: ${{ steps.plan.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0             # a tag: part reads its version from the tags
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - id: plan
+        env:
+          NPM_TOKEN: ${{ github.token }}      # read access for GitHub Packages; npmjs.com ignores a public read
+        run: |
+          sha=$(git rev-parse HEAD)
+          version=$(bash scripts/release/versions.sh --current "$PART")
+          name=$(jq -er .name "$DIR/package.json")
+          manifest=$(jq -er .version "$DIR/package.json")
+          [[ $manifest == "$version" ]] || { echo "::error::$DIR/package.json says $manifest, but $PART is $version; DIR names another part's package"; exit 1; }
+          [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
+          state=$(bash scripts/release/published.sh npm "$name" "$version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          NAME=$name
+          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
+          echo "$NAME $version is $state"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # [ADAPT] environment: npm — on a public repository, or on Pro or Team, to make a person approve
+    # each publish; name the same environment in the trusted-publisher setting on npmjs.com.
+    permissions:
+      contents: read
+      id-token: write          # trusted publishing on npmjs.com
+      packages: write          # publishing to GitHub Packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: bun
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: <version>   # [ADAPT] Node 24 or later: its npm is 11.5.1 or later, which trusted publishing needs
+      - name: Build the package
+        working-directory: ${{ env.DIR }}
+        run: |
+          bun install --frozen-lockfile
+          bun run build              # [ADAPT] the package's build script; remove it for a package with none
+      - name: Publish
+        working-directory: ${{ env.DIR }}
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          npm_version=$(npm --version)
+          if [[ $(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -1) != 11.5.1 ]]; then
+            echo "::error::npm $npm_version cannot publish by trusted publishing; set a Node whose npm is 11.5.1 or later"; exit 1
+          fi
+          if [[ $NPM_REGISTRY == https://npm.pkg.github.com ]]; then
+            printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --registry "$NPM_REGISTRY"
+          else
+            # No token: npm asks GitHub for this job's identity and npmjs.com checks it against the
+            # package's trusted publisher. A public repository's package also gets provenance.
+            npm publish --registry "$NPM_REGISTRY" --access public
+          fi
+
+  release:
+    needs: [plan, publish]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - name: Tag the version and create its GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: bash scripts/release/github-release.sh "$PART"   # [ADAPT] --changelog <file> for a part with its own
