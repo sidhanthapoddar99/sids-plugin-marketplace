@@ -13,7 +13,7 @@ The language is chosen in `04_stack.md`; the env contract is `02_env.md`; routin
 | One auth dependency | Every route that needs a user takes it, so the `AUTH_ENABLED` rules run in one place. The loader reads the switch. The dependency calls the framework-free rules. `14_development-sign-in.md`. |
 | `X-Forwarded-*` trusted from the edge only | Never CORS middleware for our own frontend. |
 | Its own image | Non-root user, multi-stage, pinned base, no dev deps in the runtime stage, no `COPY .env*`. |
-| Its own suite | Unit tests beside the file, integration in `tests/` beside `app/`. `10c_dynamic-tests.md`. Layer rules are lint config: `10b_static-checks.md`. |
+| Its own suite | Unit tests beside the file, integration in `tests/` beside `app/`. `project-testing/references/02_dynamic-tests.md`. Layer rules are lint config: `project-testing/references/01_static-checks.md`. |
 
 ## Layout by size
 

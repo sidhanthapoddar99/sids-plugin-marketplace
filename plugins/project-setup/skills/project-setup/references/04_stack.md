@@ -18,7 +18,7 @@ This page is the choice. How to build the thing chosen: `05_frontend.md`, `06_ba
 | agent-ks | Docs site and issue tracker | Owns `docs/`. |
 | lefthook | Git hooks. Optional | Lint on commit, tests on push. Joins when the user asks, usually at the second contributor. `ctl setup` runs `lefthook install` when `lefthook.yml` exists, or the hooks never fire. |
 
-Template: `template/.mise.toml`. Git hooks add `lefthook` (`10b_static-checks.md` § Git hooks).
+Template: `template/.mise.toml`. Git hooks add `lefthook` (`project-testing/references/01_static-checks.md` § Git hooks).
 
 ## Frontend
 

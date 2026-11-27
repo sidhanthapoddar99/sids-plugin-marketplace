@@ -23,10 +23,13 @@ sids-plugin-marketplace/
 │   │   ├── .codex-plugin/
 │   │   │   └── plugin.json       # plugin manifest, Codex
 │   │   ├── skills/
-│   │   │   └── project-setup/
+│   │   │   ├── project-setup/
+│   │   │   │   ├── SKILL.md
+│   │   │   │   ├── references/
+│   │   │   │   └── template/       # the floor every repo starts from
+│   │   │   └── project-testing/    # tests, the gate ladder and review passes; uses project-setup's template
 │   │   │       ├── SKILL.md
-│   │   │       ├── references/
-│   │   │       └── template/           # the floor every repo starts from
+│   │   │       └── references/
 │   │   ├── LICENSE
 │   │   └── README.md
 │   └── instruction-writing/      # same shape: two manifests, one skill with references/
@@ -62,6 +65,8 @@ flowchart LR
 Skill content is shared with no translation. `SKILL.md` frontmatter `name` and `description` work the same on both hosts. Progressive disclosure through a `references/` folder works the same on both hosts. Progressive disclosure means the skill body stays short and links to files that load only when the agent follows the link.
 
 One packaging rule follows from this. Anything a skill needs at run time must sit inside the skill folder. The Codex manifest declares `"skills": "./skills/"`, and Codex packages only what that path points at.
+
+One plugin breaks the rule on purpose. `project-testing` points at files in its sibling folder, `project-setup`, because the template it tests lives there once. Both folders sit under `./skills/`, so Claude Code and Codex install them together. A host that copies one skill alone, such as Hermes, gets pointers into a folder it did not copy.
 
 ## 3. How the two catalogues map
 

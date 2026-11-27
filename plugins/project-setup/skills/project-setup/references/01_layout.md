@@ -45,14 +45,14 @@ Every repo takes this shape. A repo with one app and a repo with five apps look 
 ├── .mise.toml                  # tool version contract
 ├── .gitignore
 ├── .dockerignore
-├── lefthook.yml                # optional: git hooks that call ctl. 10b_static-checks.md
+├── lefthook.yml                # optional: git hooks that call ctl. project-testing/references/01_static-checks.md
 ├── ctl                         # the single entrypoint. Thin router into scripts/
 ├── AGENTS.md                   # the agent brief
 ├── README.md
 └── LICENSE
 ```
 
-The template is an instance of this tree: `template/`. Copy it, delete what the product does not need. Its app folders carry the stack in their names (`example-api-python`) to label the examples; a real project uses role names. It ships no lock files (every dependency is `<version>`); `ctl setup` creates them. `docs/`, `notebooks/`, desktop and mobile are absent because a folder exists only when used. `memory/`, `lefthook.yml` and an `e2e/` folder are optional: each joins a repo when the user asks, as its row below, `10b_static-checks.md` § Git hooks and `10c_dynamic-tests.md` § The browser suite say.
+The template is an instance of this tree: `template/`. Copy it, delete what the product does not need. Its app folders carry the stack in their names (`example-api-python`) to label the examples; a real project uses role names. It ships no lock files (every dependency is `<version>`); `ctl setup` creates them. `docs/`, `notebooks/`, desktop and mobile are absent because a folder exists only when used. `memory/`, `lefthook.yml` and an `e2e/` folder are optional: each joins a repo when the user asks, as its row below, `project-testing/references/01_static-checks.md` § Git hooks and `project-testing/references/02_dynamic-tests.md` § The browser suite say.
 
 ## Placement rules
 

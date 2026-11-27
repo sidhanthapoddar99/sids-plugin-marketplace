@@ -1,6 +1,6 @@
 # Static checks — the rungs that read the code and never run it
 
-This page owns the ladder, the rung contract, and every static rung. `10c_dynamic-tests.md` owns the rungs that run the code. `10a_review.md` owns what a person does by hand.
+This page owns the ladder, the rung contract, and every static rung. `02_dynamic-tests.md` owns the rungs that run the code. `04_review.md` owns what a person does by hand.
 
 ## The floor and the rest
 
@@ -45,7 +45,7 @@ Order is cost. Each rung fails cheaper than the next, so a red at the bottom nev
 
 `ctl gate -q` prints one line with counts per green rung and the full output of a red one. Quiet hides nothing that failed. A rung run by name takes no app, so `ctl gate <rung>` checks the whole repo. Two exceptions double as the dev verb: `ctl gate lint [app…] [--staged]` and `ctl gate typecheck [app…]`. Tests narrow through `ctl test [app…]`.
 
-Plain `ctl gate` runs the ladder on what the uncommitted changes reach. `ctl gate --delta <base>` runs it on the changes since a base, and `ctl gate --all` on everything. `10d_test-speed-and-resources.md` owns the modes, the selection rules, the TESTING settings in `.env`, the one-run lock and the memory lid.
+Plain `ctl gate` runs the ladder on what the uncommitted changes reach. `ctl gate --delta <base>` runs it on the changes since a base, and `ctl gate --all` on everything. `03_test-speed-and-resources.md` owns the modes, the selection rules, the TESTING settings in `.env`, the one-run lock and the memory lid.
 
 Rungs outside the ladder (`fuzz`, `perf`, `clones`) run by name, at a stage close-out or when a round touched their subject. A gate that reports zero every run is a gate people stop reading.
 
@@ -69,11 +69,11 @@ Every rung, and every check inside one, keeps four promises:
 
 Lint config lives per ecosystem, in the app, because an app lifted out must still lint: `[tool.ruff]` in `pyproject.toml`, `.oxlintrc.json` beside `package.json`, `clippy.toml` beside `Cargo.toml`, `.golangci.yml` beside `go.mod`. Repo-wide tools (`knip.json`) at the root. The template ships each of the four with the complexity floor set, and `ctl check` fails an app that has none, because a linter run without its config reports only its defaults and ruff's default has no complexity rule.
 
-Complexity is a lint rule with a threshold. The floor is a cyclomatic complexity of 10 per function, the McCabe number, and a cognitive complexity of 15 where the tool measures it: ruff `C901` at 10, clippy `cognitive_complexity` at 15 through `clippy.toml`, gocyclo at 10 through `.golangci.yml`. oxlint has no cyclomatic rule, so TypeScript uses the proxies it does have: `max-depth` 4, `max-lines-per-function` 80 and `max-params` 5. A project that runs eslint instead may use `complexity` at 10. A repo that tightens or loosens a number records it in `AGENTS.md`. Each `.oxlintrc.json` also turns off `unicorn/no-empty-file`. The template's frontends ship shape files: a file whose only line is a comment naming what it will hold. That rule counts a comment-only file as empty, so a fresh copy failed `ctl gate lint` on every one of them. ruff has no such rule, so the backend's shape files already pass.
+Complexity is a lint rule with a threshold. The floor is a cyclomatic complexity of 10 per function, the McCabe number, and a cognitive complexity of 15 where the tool measures it: ruff `C901` at 10, clippy `cognitive_complexity` at 15 through `clippy.toml`, gocyclo at 10 through `.golangci.yml`. oxlint has no cyclomatic rule, so TypeScript uses the proxies it does have: `max-depth` 4, `max-lines-per-function` 80 and `max-params` 5. A project that runs eslint instead may use `complexity` at 10. A repo tightens or loosens a number only with the user, and records it in `AGENTS.md`, because a threshold changed to pass one function stops guarding every other. Each `.oxlintrc.json` also turns off `unicorn/no-empty-file`. The template's frontends ship shape files: a file whose only line is a comment naming what it will hold. That rule counts a comment-only file as empty, so a fresh copy failed `ctl gate lint` on every one of them. ruff has no such rule, so the backend's shape files already pass.
 
 ## Layer rules are lint config
 
-The rules in `11_conventions.md` and `01_layout.md` that a check can prove mechanically are lint rules: a service never imports a router, `os.environ` appears only in `config.py`, no hex value in a component, no file over the cap, a thing with two consumers lives in `packages/`. They join the `lint` rung as a config file when the second app arrives, or when a rule is broken a second time. Nothing else judges architecture, and architecture is what drifts across rounds under a green gate.
+The rules in `project-setup/references/11_conventions.md` and `project-setup/references/01_layout.md` that a check can prove mechanically are lint rules: a service never imports a router, `os.environ` appears only in `config.py`, no hex value in a component, no file over the cap, a thing with two consumers lives in `packages/`. They join the `lint` rung as a config file when the second app arrives, or when a rule is broken a second time. Nothing else judges architecture, and architecture is what drifts across rounds under a green gate.
 
 | Language | Tool | Expresses |
 |---|---|---|
@@ -84,21 +84,21 @@ The rules in `11_conventions.md` and `01_layout.md` that a check can prove mecha
 
 No hand-written test harness for these. A bespoke registry with fixtures is a framework the project then owns, and every mainstream rule above fits a config file. The one case a custom test earns its place is a rule no tool can express, and that case is written when it happens, not before.
 
-Repo-level rules, the env contract and the compose shape, stay in `ctl check`. They have no linter but the shell. `08_ctl.md` § `ctl check` is the list of what it proves.
+Repo-level rules, the env contract and the compose shape, stay in `ctl check`. They have no linter but the shell. `project-setup/references/08_ctl.md` § `ctl check` is the list of what it proves.
 
 ## Rules
 
-- Green means a `ctl gate` run passed that covered the whole change: a plain `ctl gate` while all of the work is uncommitted, and `ctl gate --delta <base>` once any of it is committed, where `<base>` is the commit the work started from. Nothing else is green, because a plain run on committed work checks only what is still uncommitted. Which rungs the ladder holds is written twice, in the `Gate ladder` row of `AGENTS.md` and in `RUNGS` in `scripts/gate/all.sh`, and `ctl check` fails when the two differ. `all.sh` refuses a `RUNGS` without the four floor rungs. A run on a tree that already passed is green without running again (`10d_test-speed-and-resources.md` § One run per tree).
-- A `test` rung with no test file passes and says so on its own line, "no test file yet", and the closing line says how many suites ran. The suite is found by the names `10c_dynamic-tests.md` mandates; a suite under other names is skipped with the same warning, so the names are the rule.
+- Green means a `ctl gate` run passed that covered the whole change: a plain `ctl gate` while all of the work is uncommitted, and `ctl gate --delta <base>` once any of it is committed, where `<base>` is the commit the work started from. Nothing else is green, because a plain run on committed work checks only what is still uncommitted. Which rungs the ladder holds is written twice, in the `Gate ladder` row of `AGENTS.md` and in `RUNGS` in `scripts/gate/all.sh`, and `ctl check` fails when the two differ. `all.sh` refuses a `RUNGS` without the four floor rungs. A run on a tree that already passed is green without running again (`03_test-speed-and-resources.md` § One run per tree).
+- A `test` rung with no test file passes and says so on its own line, "no test file yet", and the closing line says how many suites ran. The suite is found by the names `02_dynamic-tests.md` mandates; a suite under other names is skipped with the same warning, so the names are the rule.
 - Adding a rung beyond the four is the user's decision. Recommend it with the reason; do not add it unasked, and do not add it during a bootstrap.
 - The audit tools (`gitleaks`, `cargo-audit`, `govulncheck`) join `.mise.toml` when the `audit` rung joins, not before.
-- CI, when it exists, runs `WORKTREE_ONLY=0 ctl gate --delta <base>` and nothing else, because a CI checkout has no uncommitted changes for a plain `ctl gate` to check. `WORKTREE_ONLY=0` turns off the main-tree guard, because a CI clone is a main tree with no slots (`13_worktree.md` § The main-tree guard). On a pull request, `<base>` is the target branch as CI fetched it, such as `origin/main`. On a push, `<base>` is the commit the branch held before the push. The checkout needs the history back to `<base>`, because `--delta` stops when it cannot find `<base>` or the merge base. PR builds get no secrets.
+- CI, when it exists, runs `WORKTREE_ONLY=0 ctl gate --delta <base>` and nothing else, because a CI checkout has no uncommitted changes for a plain `ctl gate` to check. `WORKTREE_ONLY=0` turns off the main-tree guard, because a CI clone is a main tree with no slots (`project-setup/references/13_worktree.md` § The main-tree guard). On a pull request, `<base>` is the target branch as CI fetched it, such as `origin/main`. On a push, `<base>` is the commit the branch held before the push. The checkout needs the history back to `<base>`, because `--delta` stops when it cannot find `<base>` or the merge base. PR builds get no secrets.
 
 ## Verbs
 
-The verbs are listed once, in `08_ctl.md` § Verbs. The ones this page uses: `ctl gate [--changed | --delta <base> | --all] [-q]`, `ctl gate static | dynamic`, `ctl gate <rung>`, `ctl gate clones`, `ctl check`.
+The verbs are listed once, in `project-setup/references/08_ctl.md` § Verbs. The ones this page uses: `ctl gate [--changed | --delta <base> | --all] [-q]`, `ctl gate static | dynamic`, `ctl gate <rung>`, `ctl gate clones`, `ctl check`.
 
-Template: `template/scripts/gate/` (`all.sh` = the ladder, its two groups and its modes, one file per rung, `_gate.sh` = the rung contract and `--quiet`, `_targets.sh` = the apps lint, typecheck and test check, `_changed.sh` = what a changed-only run selects, `_lock.sh` = one gate run per user under a memory lid).
+In the project: `scripts/gate/` (`all.sh` = the ladder, its two groups and its modes, one file per rung, `_gate.sh` = the rung contract and `--quiet`, `_targets.sh` = the apps lint, typecheck and test check, `_changed.sh` = what a changed-only run selects, `_lock.sh` = one gate run per user under a memory lid).
 
 ## Git hooks
 

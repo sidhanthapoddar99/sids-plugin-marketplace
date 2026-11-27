@@ -91,7 +91,7 @@ set_pytest_args() {
 with_suite_env() { local setting; for setting in ${suite_env[@]+"${suite_env[@]}"}; do export "$setting"; done; "$@"; }
 rc=0 ran=0 empty=()
 # An app with no test file yet is named, not failed: pytest exits 5 and vitest exits 1 on an empty
-# suite, which would turn the floor red on day one. The suite is found by the names 10c mandates
+# suite, which would turn the floor red on day one. The suite is found by its file names
 # (test_*.py, *_test.py, *.test.*, *.spec.*); a suite under other names is skipped with the same
 # warning, so keep the names. cargo test and go test pass an empty suite on their own.
 has_tests() { [[ -n $(find "$1" -path '*/node_modules' -prune -o -path '*/e2e' -prune -o -path '*/.venv' -prune -o \( -name 'test_*.py' -o -name '*_test.py' -o -name '*.test.*' -o -name '*.spec.*' \) -print -quit 2>/dev/null) ]]; }
@@ -105,7 +105,7 @@ for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
     rust)   step "$dir (cargo test)";  need_database "$name"; ( require_tools cargo && cd "$dir" && with_suite_env cargo test ) || rc=1 ;;
     bun)    step "$dir (bun run test)"; has_tests "$dir" || { no_tests_yet "$dir"; continue; }; need_database "$name"
             ( require_tools bun && cd "$dir" && with_suite_env bun run test ) || rc=1 ;;
-    # -race always: a data race is cheapest to find here (10c). It needs cgo, so a machine without a
+    # -race always: a data race is cheapest to find here. It needs cgo, so a machine without a
     # C compiler fails by name instead of skipping the race detector quietly.
     go)     step "$dir (go test -race)"; need_database "$name"; ( require_tools go && cd "$dir" && with_suite_env go test -race ./... ) || rc=1 ;;
     *)      die "scripts/gate/_targets.sh gives $name the ecosystem '$ecosystem'; ctl test knows python, rust, bun and go" ;;

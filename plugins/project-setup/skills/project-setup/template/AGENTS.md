@@ -91,7 +91,7 @@ The rungs the gate runs are the `Gate ladder` row above and `RUNGS` in `scripts/
 
 ## Review passes
 
-A review pass is a check by a second party, a person or another model, on a frozen state. A pass runs on approval, because it spends a second party's time. The standing rule below is that approval given once. `every round` means run it at that cadence without asking. `on request` means wait for a yes each time. When a pass's moment comes, offer it in one line with its reason. The moments are in the `project-setup` skill, `references/10a_review.md`.
+A review pass is a check by a second party, a person or another model, on a frozen state. A pass runs on approval, because it spends a second party's time. The standing rule below is that approval given once. `every round` means run it at that cadence without asking. `on request` means wait for a yes each time. When a pass's moment comes, offer it in one line with its reason. The moments are in the `project-testing` skill, `references/04_review.md`.
 
 | Pass | Runs through | Standing rule |
 |---|---|---|
@@ -109,6 +109,6 @@ A review pass is a check by a second party, a person or another model, on a froz
 
 ## Escalation
 
-For any structural decision this brief does not cover, or when a rule here looks wrong, load the `project-setup` skill and follow it. Do not improvise a pattern inline, because a pattern with no home cannot be found by the next agent. For a review pass, use the table above. The skill's `references/10a_review.md` is the full catalogue.
+For any structural decision this brief does not cover, or when a rule here looks wrong, load the `project-setup` skill and follow it. Do not improvise a pattern inline, because a pattern with no home cannot be found by the next agent. For a test, a red or slow gate, or a review pass, load the `project-testing` skill. Its `references/04_review.md` is the full catalogue of review passes.
 
 Before the first public deploy, load the `project-setup` skill and walk `references/09_production.md` § Checklist with the user. The gate ladder above is the prototype floor. That checklist is where the `audit` and `build` rungs, the security review and the hooks join, and each joins on the user's yes.

@@ -35,7 +35,7 @@ In a multi-repo product each brief states the repo's one-sentence role and names
 
 ## Documentation points at code, never the reverse
 
-Docs, plans, tracker issues and skill pages name the files, functions and lines they describe. Code does not name them back. A comment in code never says "see plan 12", "subtask 3.2", "`10b_static-checks.md`" or "the docs explain this". The code knows nothing about the documentation.
+Docs, plans, tracker issues and skill pages name the files, functions and lines they describe. Code does not name them back. A comment in code never says "see plan 12", "subtask 3.2", "`08_ctl.md`" or "the docs explain this". The code knows nothing about the documentation.
 
 Why: documentation moves, renumbers and gets deleted; a tracker issue closes; a skill page is renamed. A code comment that names one goes stale on the next reorganisation and nobody notices, because no test reads comments. The reverse link is cheap to keep: a doc that names `scripts/gate/_gate.sh` is checked every time someone opens it.
 
@@ -70,7 +70,7 @@ Code is placed by the scope that needs it, and a scope depends only inward. Same
 - **State lives at the narrowest scope that needs it.** Component state in the component, module state in the module, app state only for what every module reads (session, theme). Wider state re-renders more than it needs to.
 - **Providers of one kind are adapters.** `06_backend.md` § Domain slices holds the rule and its reason.
 
-These rules are the input to a lint rule. When one is broken a second time, write the rule; see "Layer rules are lint config" in `10b_static-checks.md`.
+These rules are the input to a lint rule. When one is broken a second time, write the rule; see "Layer rules are lint config" in `project-testing/references/01_static-checks.md`.
 
 ## Caps and extraction
 
@@ -132,7 +132,7 @@ Each of these means a rule was broken somewhere else. Find that place.
 | `package.json` at the root or in `apps/` | no workspace (`01_layout.md`) |
 | a second nginx service | the `web` image is the edge |
 | `docker compose -f` in a README | `ctl` is the entrypoint |
-| a `tests/` folder at the root | tests live with the app (`10c_dynamic-tests.md`) |
+| a `tests/` folder at the root | tests live with the app (`project-testing/references/02_dynamic-tests.md`) |
 | `text-[13px]`, a hex in a `.tsx`, `var(--…)` in JSX | tokens and the stock scale (`05_frontend.md`) |
 | `fetch(` outside `src/lib/api/` | the api layer (`05_frontend.md`) |
 | `src/features/`, `src/pages/` in a Vite app, a module importing a sibling | the folder shape (`05_frontend.md`) |
@@ -157,5 +157,5 @@ Check the layers in this order and report every one of them, lowest first, becau
 5. Frontend and backend internals (`05_frontend.md`, `06_backend.md`)
 6. Security floor (`07_security.md`)
 7. Production settings (`09_production.md`)
-8. Verification: the ladder and the static rungs (`10b_static-checks.md`), test placement (`10c_dynamic-tests.md`), the review passes (`10a_review.md`)
+8. Verification: the ladder and the static rungs (`project-testing/references/01_static-checks.md`), test placement (`project-testing/references/02_dynamic-tests.md`), the review passes (`project-testing/references/04_review.md`)
 9. This file.

@@ -88,7 +88,7 @@ The template ships these tests, and a project keeps them green: `app/core/test_a
 | `TRUE` | A request with no credential gets 401. A credential that names the reserved user gets 401. An ordinary credential works from any address. |
 | Startup | `FALSE` refuses a non-loopback listener and a non-loopback `PUBLIC_URL`. `TRUE` starts anywhere. A value other than `TRUE` or `FALSE` fails. |
 
-A test of real sign-in, consent or account limits runs with `TRUE`, because a `FALSE` run never exercises them. An end-to-end suite runs against the built stack, where compose sets `TRUE`, so it signs in for real. A database test that proves the migration on a fresh database, and that a mode switch changes no user row, is integration work, and it waits for the user's word (`10c_dynamic-tests.md`).
+A test of real sign-in, consent or account limits runs with `TRUE`, because a `FALSE` run never exercises them. An end-to-end suite runs against the built stack, where compose sets `TRUE`, so it signs in for real. A database test that proves the migration on a fresh database, and that a mode switch changes no user row, is integration work, and it waits for the user's word (`project-testing/references/02_dynamic-tests.md`).
 
 ## Adding real sign-in later
 

@@ -100,7 +100,7 @@ Each slot keeps its own build folders. Three ways to share builds between slots 
 - A compiler cache such as sccache. It cannot share the workspace's own crates between checkouts either, and every miss writes each compiled piece twice. A warm slot gives the reuse with one copy.
 - Copy-on-write clones of a build folder. They would avoid both problems, but they need a filesystem such as btrfs or XFS, and many development disks use ext4.
 
-`10d_test-speed-and-resources.md` § Rust builds that write less holds the two resulting rules, no shared `CARGO_TARGET_DIR` and no compiler cache, with their measurements.
+`project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less holds the two resulting rules, no shared `CARGO_TARGET_DIR` and no compiler cache, with their measurements.
 
 ## A slot's `.env`
 
@@ -158,14 +158,14 @@ The guard lets these through:
 `.env.template` ships `WORKTREE_ONLY=1`, and an empty value or a `.env` without the key means on too, so the default holds in an older `.env`. `0` turns the guard off. It accepts empty, `0` or `1`, and refuses any other value. A value set in the shell wins over `.env`, so one command runs unguarded with `WORKTREE_ONLY=0 ./ctl <verb>`. Outside a git checkout there is no worktree to work in, so nothing is guarded.
 
 Two checkouts set it to `0`, because they have no slot to work in:
-- **CI.** A CI clone is a main tree with no `.worktrees/`, so its job runs `WORKTREE_ONLY=0 ./ctl gate --delta <base>` (`10b_static-checks.md`).
+- **CI.** A CI clone is a main tree with no `.worktrees/`, so its job runs `WORKTREE_ONLY=0 ./ctl gate --delta <base>` (`project-testing/references/01_static-checks.md`).
 - **A bootstrap's first gate.** The copied template is not committed yet, so no slot can check it out; the bootstrap runs that one gate with `WORKTREE_ONLY=0` (`SKILL.md`, Bootstrapping, step 8).
 
 ## Disk writes and wear
 
 A solid-state drive is rated for a fixed amount of data written. On a machine that builds Rust all day, build folders are most of what it writes: on the measured machine, daily writes reached several hundred GB, and a drive rated for 100 TB written wears out within months at that rate. Two parts of the template keep writes down, and they work together:
 - **Warm slots** turn each new branch into an incremental build, where a fresh worktree path pays a cold build. On the measured Rust workspace, a cold test build wrote 25.1 GB with full debug info.
-- **The Rust debug profile** shrinks what each incremental build writes, because Cargo rewrites each test binary whole after an edit, and debug info made most of each binary. On the same workspace, one test edit wrote 15.1 GB with full debug info and 4.3 GB with the profile. The settings are in `10d_test-speed-and-resources.md` § Rust builds that write less.
+- **The Rust debug profile** shrinks what each incremental build writes, because Cargo rewrites each test binary whole after an edit, and debug info made most of each binary. On the same workspace, one test edit wrote 15.1 GB with full debug info and 4.3 GB with the profile. The settings are in `project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less.
 
 The trim then bounds what an idle slot keeps. To check a drive, read field 7 of `/sys/block/<device>/stat`, the 512-byte sectors written since boot, which needs no root. `smartctl -A` reports the drive's lifetime writes and wear.
 

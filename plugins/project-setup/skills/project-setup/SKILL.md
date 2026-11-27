@@ -1,12 +1,14 @@
 ---
 name: project-setup
 description: >-
-  Use this skill to bootstrap, audit or restructure a repo, to grow it into a production line, or to answer where code and configuration belong mid-task. It owns apps/, apps/packages/, data/, logs/, one ignored root .env and committed .env.template grouped by kind, backend config.yaml, single-origin routing, Docker Compose configs and modifiers, services and presets, and ctl (dev, up, db migrate, manage, gate, merge, worktree), copied from the template, never rewritten. Covers stack choices, frontend and backend folder shapes, tokens.css and typography rules, schema ownership, security, development sign-in (AUTH_ENABLED), production, the four-rung gate floor, gate modes, gate receipts and TESTING settings, versions and releases set at merge, Rust and WASM release builds (profile, wasm-opt, image caches, binary size), worktrees in .worktrees/, optional git hooks and browser tests, and the AGENTS.md and CLAUDE.md contract. Use when adding a frontend, a backend or a ctl verb, changing ctl, scripts/ or these boundaries, when tests or merges feel slow, or when shipping, versioning or slimming a build. Skip implementation inside one file, migration SQL, docs content (agent-ks), instruction wording (instruction-writing), Kubernetes and cloud deploy targets.
+  Use this skill to bootstrap, audit or restructure a repo, to grow it into a production line, or to answer where code and configuration belong mid-task. It owns apps/, apps/packages/, data/, logs/, one ignored root .env and committed .env.template grouped by kind, backend config.yaml, single-origin routing, Docker Compose configs and modifiers, services and presets, and ctl (dev, up, db migrate, manage, merge, worktree), copied from the template, never rewritten. Covers stack choices, frontend and backend folder shapes, tokens.css and typography rules, schema ownership, security, development sign-in (AUTH_ENABLED), production, versions and releases set at merge, Rust and WASM release builds (profile, wasm-opt, image caches, binary size), worktrees in .worktrees/, and the AGENTS.md and CLAUDE.md contract. Use when adding a frontend, a backend or a ctl verb, changing ctl, scripts/ or these boundaries, when merges feel slow, or when shipping, versioning or slimming a build. Skip tests, the gate ladder and review passes (project-testing), implementation inside one file, migration SQL, docs content (agent-ks), instruction wording (instruction-writing), Kubernetes and cloud deploy targets.
 ---
 
 # project-setup
 
-One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the twenty-one pages under `references/`. This file is the workflow and the map.
+One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the seventeen pages under `references/`. This file is the workflow and the map.
+
+Tests, the gate ladder, test speed and review passes belong to the sibling skill `project-testing`. Its folder sits beside this skill's folder, under the plugin's `skills/`. A path that starts with `project-testing/` is in that folder.
 
 ## Stages
 
@@ -14,9 +16,9 @@ A repo meets the pages in this order. Each stage adds to the one before and repl
 
 | Stage | What joins | Pages |
 |---|---|---|
-| Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`08`, `10b`, `11` |
-| Parallel work | worktrees on warm slots, gate receipts, `ctl merge` | `13`, `10d`, `15` |
-| First deploy | the production checklist, the security review, the `audit` and `build` rungs | `09`, `07`, `10a`, `12` |
+| Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`08`, `11`; `project-testing` `01`–`02` |
+| Parallel work | worktrees on warm slots, gate receipts, `ctl merge` | `13`, `15`; `project-testing` `03` |
+| First deploy | the production checklist, the security review, the `audit` and `build` rungs | `09`, `07`, `12`; `project-testing` `04` |
 | Production line | versions set at merge, a version log, release builds that are small and fast | `15`, `16` |
 
 The process lives in `ctl`, not in the brief. When a habit keeps coming back, such as a gate run three times or a version raised in every commit, the fix is a `ctl` step or a `ctl check` rule, because a rule an agent must remember drifts and a rule `ctl` runs does not.
@@ -25,14 +27,14 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 
 1. Read `AGENTS.md` at the repo root when it exists. It records the choices this repo has already made, and a recorded choice is never a finding.
 2. In an existing target repo, inspect the root and the directory hierarchy of paths in scope for `CLAUDE.md`. Handle any found file under `references/11_conventions.md` § The agent brief.
-3. Find the page that owns the question in the table below. Read that page, not the set, because each page owns one question and the set is about 2,500 lines.
+3. Find the page that owns the question in the table below. Read that page, not the set, because each page owns one question and the set is about 2,300 lines.
 4. Find the skill folder, the folder that holds this `SKILL.md`, because every runnable file comes from its `template/`, and its `scripts/template.sh` copies and checks them. Below, `<skill folder>` stands for its path. Claude Code prints the folder on the first line of the loaded skill, as `Base directory for this skill: <path>`. Codex lists each skill with the path of its `SKILL.md`. When that path starts with an alias such as `r3/`, replace the alias with the folder the skills catalogue maps it to. On another host, take the folder of the `SKILL.md` file you opened. `test -f <skill folder>/template/ctl` confirms the folder. If you cannot find it, stop and ask the user for the path.
 5. In an existing repo, run `bash <skill folder>/scripts/template.sh verify .` once before you add an app or a verb, or change `ctl` or `scripts/`. A hand-made `ctl` looks like the template's from outside, and each change to it spreads the drift this skill prevents. The first line of the output is the verdict.
    - `green`: `ctl` and its shared helpers, the files in `scripts/common/`, are the template's. Extend them as `references/08_ctl.md` § Extending the copied router says.
    - `red — not from the template`: tell the user so in one line. Offer to adopt the template (`references/08_ctl.md` § Adopt an existing repo), and adopt it only when the user says yes. Until then, do the parts of the task that need no change to `ctl`. Ask before you add a verb to the hand-made `ctl`, because each verb added there is one more to port later.
    - Any other `red`: the repo is a template copy, but its shared helpers differ from this skill's. Report the line, and offer the step that `references/08_ctl.md` § Verify gives for that verdict. Take the step only when the user says yes, because it replaces helpers that every verb runs. Meanwhile, extend the router as § Extending the copied router says.
 6. Get `ctl` and `scripts/` only as a copy of `template/`. Change the copy only by deletion, at an `[ADAPT]` point (a knob the template marks with a `# [ADAPT]` comment), or with a new worker for a new verb. Never write `ctl` or a shared helper yourself, because the helpers carry env loading, process ownership, locks and failure handling, and a smaller rewrite still passes every app test. `ctl check` compares `scripts/common/` with the template, so a rewrite turns the gate red.
-7. Treat git hooks (`10b_static-checks.md` § Git hooks), a browser suite (`10c_dynamic-tests.md` § The browser suite) and a ladder rung beyond the four-rung floor as opt-in. Each page says when it is usually earned. Add one only when the user asks. Recommend one with its reason, then wait.
+7. Treat git hooks (`project-testing/references/01_static-checks.md` § Git hooks), a browser suite (`project-testing/references/02_dynamic-tests.md` § The browser suite) and a ladder rung beyond the four-rung floor as opt-in. Each page says when it is usually earned. Add one only when the user asks. Recommend one with its reason, then wait.
 
 ## The pages
 
@@ -54,10 +56,7 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 | Where worktrees live; warm slots, `ctl worktree`, a slot's `.env`, the trim, disk wear | `references/13_worktree.md` |
 | What makes it prod | `references/09_production.md` |
 | How HTTP exposure and TLS are configured | `references/12_http-and-tls.md` |
-| What a person reviews by hand | `references/10a_review.md` |
-| What is green; the ladder; the static rungs | `references/10b_static-checks.md` |
-| Where tests live; the dynamic rungs | `references/10c_dynamic-tests.md` |
-| How fast a test run is, and what it may use: TESTING settings, gate modes, gate receipts, the one-run lock, Rust debug info | `references/10d_test-speed-and-resources.md` |
+| Is it green: tests, the gate ladder and its modes, TESTING settings, gate receipts, review passes | the `project-testing` skill, `project-testing/SKILL.md` |
 | How versions move and work lands: numbering, `ctl merge`, the version step, packages, the version log | `references/15_releases.md` |
 | How a Rust server or WASM module ships small and fast: the release profile, `wasm-opt`, image stages and caches, disk wear | `references/16_rust-production.md` |
 | What holds everywhere; the audit order | `references/11_conventions.md` |
@@ -78,7 +77,7 @@ The fallback for a question no page covers. Each line points at the page that ow
 5. **Base is prod** (`08a_ctl_docker.md`, `09_production.md`). A config (`compose.<name>.yaml`, `base` is the whole stack) has no ports and modifiers add exposure, because compose lists only union, so exposure can only be added, never removed.
 6. **Promote when shared, never before** (`11_conventions.md`). A thing moves up a scope at its second consumer, because a premature package is a second manifest to keep green for nothing.
 7. **Convergence is the design** (`05_frontend.md`). Tokens and a typography allowlist in `AGENTS.md` override `frontend-design` once they exist, because a bold new look on every page is drift, not design.
-8. **Green means a `ctl gate` run passed over the whole change** (`10b_static-checks.md`, `10d_test-speed-and-resources.md`). A check exits 0 only when the rule was proved, so green never means "nothing ran". A run that cannot tell what a change reaches checks everything. A tree that already passed is green without a second run. The floor is four rungs that cost seconds; every further rung, hook and suite is the user's call, because a prototype pays for each on every commit.
+8. **Green means a `ctl gate` run passed over the whole change** (`project-testing/references/01_static-checks.md` § Rules). The floor is four rungs that cost seconds; every further rung, hook and suite is the user's call, because a prototype pays for each on every commit.
 9. **Tool versions are `<version>` until resolved with the user** (`04_stack.md`). A version from memory is a guess that installs, so `ctl check` names every placeholder and `ctl setup` refuses to install while one remains. The few versions the template writes out, such as the migration image's Rust image and `sqlx-cli`, were current when the template was last updated, not a requirement: when you copy or update the template, move each to the current stable release from a live source without asking, and record the move.
 10. **The brief is the contract** (`11_conventions.md`). Every chosen variant and exception is recorded in `AGENTS.md`, because the skill is not always loaded and the brief is, and an audit compares against the brief. The brief holds current facts only, under the size `ctl check` enforces; plans and deferrals go in the tracker. `CLAUDE.md` beside it holds `@AGENTS.md`, so Claude Code and Codex read one text.
 11. **One gate per merge, versions at merge** (`15_releases.md`). `ctl merge` lands a branch: it sets the versions the branch changed, gates the merged tree once and fast-forwards. A branch commit leaves versions alone, because people receive a merge, not a commit.
@@ -110,4 +109,4 @@ Find the page from the table above. Answer from it, and point at the template pa
 
 ## Out of scope
 
-Training loops, remote GPUs and model serving: decide per project and record in `AGENTS.md`. Docs-site content: the `agent-ks` skill. Instruction wording in `AGENTS.md` or `CLAUDE.md`: the `instruction-writing` skill. Host proxies and TLS, Kubernetes and cloud deploy targets: outside the repo, mentioned only where the edge meets them.
+Training loops, remote GPUs and model serving: decide per project and record in `AGENTS.md`. Tests, the gate and review passes: the `project-testing` skill. Docs-site content: the `agent-ks` skill. Instruction wording in `AGENTS.md` or `CLAUDE.md`: the `instruction-writing` skill. Host proxies and TLS, Kubernetes and cloud deploy targets: outside the repo, mentioned only where the edge meets them.

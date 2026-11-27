@@ -1,6 +1,6 @@
 # Rust production builds — fast binaries, small WASM, and a server that builds them without filling its disk
 
-This page owns the release build of Rust and WebAssembly code and the image build that runs it. Development and test builds are `10d_test-speed-and-resources.md` § Rust builds that write less; the watcher is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
+This page owns the release build of Rust and WebAssembly code and the image build that runs it. Development and test builds are `project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less; the watcher is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
 
 The numbers below were measured on one production workspace: two Rust servers and four Rust document engines that ship as both server modules and browser WASM, built on a 16-core server.
 
@@ -76,7 +76,7 @@ USER app
 A Rust workspace writes many GB per build, and an SSD has a limited number of writes. Keep the writes down:
 
 - Release builds happen only in images, on the server; developers build dev and test profiles.
-- Development and test builds keep only line tables for the workspace's own crates and no debug info for dependencies (`10d`), which cut one measured edit's writes from 15.1 GB to 4.3 GB.
+- Development and test builds keep only line tables for the workspace's own crates and no debug info for dependencies (`project-testing/references/03_test-speed-and-resources.md`), which cut one measured edit's writes from 15.1 GB to 4.3 GB.
 - Every worktree keeps its own warm `target/` in a slot (`13_worktree.md`), and `ctl worktree trim` deletes outputs no build used for a week.
 - The size limit on each image cache bounds what the server keeps.
 

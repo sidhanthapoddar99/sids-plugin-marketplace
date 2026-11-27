@@ -1,6 +1,6 @@
 # Releases — versions, landing work, and what each release records
 
-A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `10d_test-speed-and-resources.md`'s; the image it ships is `09_production.md`'s.
+A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `09_production.md`'s.
 
 ## The rule in one line
 
@@ -34,7 +34,7 @@ It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` pri
 Why one command instead of steps in `AGENTS.md`:
 
 - Two branches that each passed the gate can still break each other, so the gate must run on the merged tree. Running it there once, and fast-forwarding, means the default branch holds exactly the tree that passed. A gate before the merge and another after it is the same check twice.
-- The gate records each tree it passed (`10d` § One run per tree), so `ctl merge` on a branch whose merged tree already passed costs no second run.
+- The gate records each tree it passed (`project-testing/references/03_test-speed-and-resources.md` § One run per tree), so `ctl merge` on a branch whose merged tree already passed costs no second run.
 - A rule an agent must remember drifts; a rule `ctl` runs does not. A version bump in every commit, a forgotten bump, and a gate run three times per merge are each a habit that comes back after it is fixed by hand.
 
 `CTL_MERGE=1` lets a project make a check strict only at merge time. Studio's engine ledger is the example: on a branch a changed engine is reported, and under `ctl merge` it must be recorded.

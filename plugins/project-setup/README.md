@@ -1,6 +1,6 @@
 # project-setup
 
-One skill: how a repo is shaped, from the first commit to a production line that ships releases. It answers a bootstrap ("set up this project"), an audit ("does this repo follow the rules"), and a single question mid-task ("where does this go"). The same rules serve all three, so the answer does not depend on which one you asked.
+Two skills. `project-setup` is how a repo is shaped, from the first commit to a production line that ships releases. It answers a bootstrap ("set up this project"), an audit ("does this repo follow the rules"), and a single question mid-task ("where does this go"). The same rules serve all three, so the answer does not depend on which one you asked. `project-testing` is how the repo proves a change green: where tests live and what a suite must do, the gate ladder and its modes, how fast and heavy a run may be, and the review passes a person or a second model runs. It uses `project-setup`'s template and `ctl`, so the two ship together.
 
 The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one origin, one file per kind of value. A convention that is written once and checked by a script beats a fresh decision on every task, because an agent reads the file cold and the check does not. So the practices live in `ctl` itself: it picks the tests a change reaches, skips a tree that already passed, sets versions when a branch lands, and fails a brief that grows too long.
 
@@ -10,7 +10,9 @@ The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one 
 |---|---|
 | `skills/project-setup/SKILL.md` | The workflow for each mode, the page table, and the pointers into the template |
 | `skills/project-setup/scripts/template.sh` | Copies `template/` into a repo, and verifies a repo's `ctl` and shared helpers against it. Runs the same on Claude Code and Codex |
-| `skills/project-setup/references/01_layout.md` to `16_rust-production.md` | Twenty pages. Each owns one question: layout, env, routing, stack, frontend, backend, security, `ctl`, the compose model of `ctl up`, production, review passes, static checks, dynamic tests, test speed and resources, conventions and audit order, HTTP and TLS, worktrees, development sign-in, releases, Rust and WASM production builds |
+| `skills/project-setup/references/00_bootstrapping.md` to `16_rust-production.md` | Seventeen pages. Each owns one question: bootstrapping, layout, env, routing, stack, frontend, backend, security, `ctl`, the compose model of `ctl up`, production, conventions and audit order, HTTP and TLS, worktrees, development sign-in, releases, Rust and WASM production builds |
+| `skills/project-testing/SKILL.md` | The workflow for tests and the gate, the page table, and what to do when a gate is red, slow or stuck |
+| `skills/project-testing/references/01_static-checks.md` to `04_review.md` | Four pages: the ladder and static checks, dynamic tests, test speed and resources, review passes |
 | `skills/project-setup/template/` | The floor of the tree. `ctl`, `scripts/`, `docker/`, the env template, `AGENTS.md` and `CLAUDE.md` are real and run. The app folders are shape only |
 | `../../evals/project-setup/` | The test prompts and fixtures used to check the skill with skill-creator. Kept outside the plugin so installs do not carry them |
 

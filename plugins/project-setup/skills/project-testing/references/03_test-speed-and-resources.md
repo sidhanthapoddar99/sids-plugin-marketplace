@@ -1,8 +1,8 @@
 # Test speed and resources — what a gate run checks, and what it may use
 
-This page owns the TESTING settings in `.env`, the database test workers, the gate's modes, the one-run lock and the memory lid, the Rust settings that keep a test build small, and the rules that keep a gate run fast without weakening it. The ladder, the rung contract and what counts as green are in `10b_static-checks.md`. Where tests live, and the rules every suite follows, are in `10c_dynamic-tests.md`. How a worktree slot keeps its own warm build folders is in `13_worktree.md`.
+This page owns the TESTING settings in `.env`, the database test workers, the gate's modes, the one-run lock and the memory lid, the Rust settings that keep a test build small, and the rules that keep a gate run fast without weakening it. The ladder, the rung contract and what counts as green are in `01_static-checks.md`. Where tests live, and the rules every suite follows, are in `02_dynamic-tests.md`. How a worktree slot keeps its own warm build folders is in `project-setup/references/13_worktree.md`.
 
-A target, on this page, is one app the lint, typecheck and test rungs check: one row of `scripts/gate/_targets.sh`. Every path on this page is relative to the root of a project made from this skill. In the skill, that root is `template/`.
+A target, on this page, is one app the lint, typecheck and test rungs check: one row of `scripts/gate/_targets.sh`. Every path on this page is relative to the root of a project made from the `project-setup` template. In the plugin, that root is `project-setup/template/`.
 
 ## The TESTING settings
 
@@ -40,7 +40,7 @@ Every run prints one line with its cores and its compiler jobs and says where ea
 
 ## Database test workers
 
-`TEST_DB_WORKERS` sets how many pytest-xdist workers run a suite marked `db workers` in `scripts/gate/_targets.sh`. `10c_dynamic-tests.md` § Rules says what the run gives each worker: a PostgreSQL server, a migrated template on it, and a database of its own.
+`TEST_DB_WORKERS` sets how many pytest-xdist workers run a suite marked `db workers` in `scripts/gate/_targets.sh`. `02_dynamic-tests.md` § Rules says what the run gives each worker: a PostgreSQL server, a migrated template on it, and a database of its own.
 
 The default is one worker per 2 cores the run may use, because a worker keeps two processes busy, its pytest worker and its server. It is at most one per GB of the memory budget, because a server under a large suite and a pytest worker fit in that with room to spare; the migration container is small and exits before the tests start. It is at most 8, because past 8 each worker adds a server start and a migration that only a very large suite repays. Studio's API suite of 1,445 tests ran in about 108 s on 8 workers, each with its own server.
 
@@ -89,7 +89,7 @@ How to use the modes:
 
 - While you work, run the focused check first: `ctl gate lint <app>`, `ctl gate typecheck <app>` or `ctl test <app>`, because a focused check takes seconds and does not wait for the lock. Each takes several apps.
 - Before you hand the work over, run the gate once over the whole change. Run a plain `ctl gate` when all of the work is uncommitted. Run `ctl gate --delta <the commit you started from>` once any of it is committed, because a plain run sees only the uncommitted rest.
-- Land the branch with `ctl merge <branch>` (`15_releases.md`). It runs the one gate on the merged tree and fast-forwards, so the default branch gets exactly the tree that passed. A gate before the merge and another after it check the same thing twice.
+- Land the branch with `ctl merge <branch>` (`project-setup/references/15_releases.md`). It runs the one gate on the merged tree and fast-forwards, so the default branch gets exactly the tree that passed. A gate before the merge and another after it check the same thing twice.
 - Run `--all` only when the selection itself is in doubt, such as when you suspect an owner rule is wrong, because the selection already widens on every path it cannot place.
 - Read the closing line. It says whether the run was full, widened and why, partial and what it skipped, or had nothing to run.
 
@@ -109,7 +109,7 @@ A green ladder run writes a receipt: a one-line file under `ctl-gate-green/` in 
 
 The gate holds a kernel `flock` on `/run/user/<uid>/ctl-gate-<uid>.lock` for the whole run, or on `/tmp/ctl-gate-<uid>.lock` when the user has no `/run/user` folder. Every checkout and every project made from this template shares that one lock per user, because two heavy runs at once can run a machine out of memory and end the login session. The path ignores `XDG_RUNTIME_DIR`, because a shell without it would pick another file and let a second run start beside the first. `GATE_LOCK_FILE` overrides it. A second run prints which command holds the lock, in which checkout, and on which rung, then waits until it ends. The kernel drops the lock when the last process of the run ends, a killed run included, so there is never a stale lock file to remove. A process the run leaves running in the background keeps the lock until it ends. Every run, a waiting one included, also holds a shared `flock` on `ctl-gate.lock` in its checkout's git folder, where `git status` never sees it. `ctl worktree` tests that lock without waiting (`scripts/worktree/_busy.sh`), so a gate that waits for its turn keeps its slot busy too. For a branch whose scripts predate that file, it tests the user's lock and reads the `checkout=` line to learn which checkout holds it. Only the ladder takes the lock: a rung run by name and `ctl test` do not, so a focused check stays possible during a long gate.
 
-The whole run, every worker, compiler and browser, runs inside one memory-capped scope the size of the memory budget, with swap off. A run that reaches the lid is killed with exit 137, and the machine stays up. The message names the settings to change: a bigger `--memory` or `TEST_MEMORY`, or fewer `--build-jobs` or `TEST_BUILD_JOBS`. The lid needs `systemd-run --user`. Without it, as on WSL with no systemd or inside a container, the run goes without a lid and says so on one line.
+The whole run, every worker, compiler and browser, runs inside one memory-capped scope the size of the memory budget, with swap off. A run that reaches the lid is killed with exit 137, and the machine stays up. The message names the settings to change: a bigger `--memory` or `TEST_MEMORY`, fewer `--build-jobs` or `TEST_BUILD_JOBS`, or fewer `TEST_DB_WORKERS`. The lid needs `systemd-run --user`. Without it, as on WSL with no systemd or inside a container, the run goes without a lid and says so on one line.
 
 ## Rust builds that write less
 
@@ -127,7 +127,7 @@ debug = false
 
 Cargo rewrites each test binary whole after an edit, and full debug info is most of each binary. On a measured Rust workspace, one edit writes 15.1 GB to disk with full debug info and 4.3 GB with this profile. A cold test build writes 25.1 GB and takes 138 s with full debug info, and writes 7.6 GB and takes 103 s with this profile. A panic message keeps its file and line, because those come from the panic's own location data, not from debug info.
 
-The RUST section of `.env` changes the level without an edit to `Cargo.toml`. `CTL_RUST_DEBUG` takes the values Cargo's `debug` setting takes: `0`, `line-tables-only`, `limited` or `full`. Set `CTL_RUST_DEBUG=full` for a debugger session, so the debugger shows variables in the workspace's crates. `ctl dev`, `ctl test` and `ctl gate` hand it to every Cargo command they start as `CARGO_PROFILE_DEV_DEBUG`, which the test profile inherits (`rust_env_apply` in `template/scripts/common/_lib.sh`). A `CARGO_PROFILE_DEV_DEBUG` set in the shell wins, and an empty value leaves `Cargo.toml` to decide. Dependencies keep `debug = false`, because a package section in `Cargo.toml` outranks the profile-wide setting.
+The RUST section of `.env` changes the level without an edit to `Cargo.toml`. `CTL_RUST_DEBUG` takes the values Cargo's `debug` setting takes: `0`, `line-tables-only`, `limited` or `full`. Set `CTL_RUST_DEBUG=full` for a debugger session, so the debugger shows variables in the workspace's crates. `ctl dev`, `ctl test` and `ctl gate` hand it to every Cargo command they start as `CARGO_PROFILE_DEV_DEBUG`, which the test profile inherits (`rust_env_apply` in `scripts/common/_lib.sh`). A `CARGO_PROFILE_DEV_DEBUG` set in the shell wins, and an empty value leaves `Cargo.toml` to decide. Dependencies keep `debug = false`, because a package section in `Cargo.toml` outranks the profile-wide setting.
 
 - Keep the RUST section empty unless the repo needs another level all the time. A cargo or rust-analyzer you run yourself reads only `Cargo.toml`, so a value in `.env` makes its builds differ from the ones `ctl` starts. A different level writes another copy of every compiled crate into `target/`.
 - The key is named `CTL_RUST_DEBUG`, not `CARGO_PROFILE_DEV_DEBUG`, because `ctl` exports every `.env` key to every process it starts. With its own name, `ctl` checks the value first, and `ctl check` names a value Cargo would refuse. A repo with a tool that refuses Cargo variables in its environment can also hand the value to only the builds that should get it, such as one that hashes its build inputs.
@@ -135,7 +135,7 @@ The RUST section of `.env` changes the level without an edit to `Cargo.toml`. `C
 - Leave `CARGO_INCREMENTAL` on, as Cargo's default has it. On the same workspace, a test build after a one-line edit takes 15.7 s with it and 56 s without.
 - Never export one `CARGO_TARGET_DIR` for every checkout. Each checkout keeps its own `target/`, because one shared folder makes checkouts wait on Cargo's build lock and rebuild each other's workspace crates.
 - Use no compiler cache such as sccache. On the measured workspace it saves about 7 % of a gate: the workspace's own crates set the pace, and their cache keys include the checkout's path, so another checkout never hits them. Every miss also writes each compiled piece twice. A warm worktree slot, a checkout that keeps its own `target/` between tasks, gives the same reuse without the second copy.
-- In Cargo, the opt-in switch for a heavy test that `10c_dynamic-tests.md` asks for is a feature. The default `cargo test` then skips the test's compile and its link. On the measured workspace the test binaries take 765 MB without the switch and 324 MB with it, with every default test kept. In the member crate's `Cargo.toml`:
+- In Cargo, the opt-in switch for a heavy test that `02_dynamic-tests.md` asks for is a feature. The default `cargo test` then skips the test's compile and its link. On the measured workspace the test binaries take 765 MB without the switch and 324 MB with it, with every default test kept. In the member crate's `Cargo.toml`:
 
 ```toml
 [features]
@@ -149,12 +149,12 @@ required-features = ["heavy-tests"]   # without the feature, cargo neither build
 
 ## Rules for fast verification
 
-These hold for any project, and for every runner a project adds. The order of the rungs themselves is the ladder in `10b_static-checks.md`.
+These hold for any project, and for every runner a project adds. The order of the rungs themselves is the ladder in `01_static-checks.md`.
 
 - Inside one rung or runner, run the checks that compile nothing before any check that compiles, because a formatting slip found after a ten-minute build wastes the build. The lint rung runs ruff, cargo fmt, oxlint and gofmt on every target before clippy and golangci-lint.
 - Check prerequisites, such as a tool, a running engine or a free port, before a build starts, for the same reason.
-- Start what a suite needs before the suite starts. `ctl test` starts its own throwaway database before the first suite marked `db`, because a suite that meets a refused connection fails after its build and its first minutes, and names no cause. `10c_dynamic-tests.md` owns the rules of that database.
-- Build the release profile in a rung only for a test that must run the shipped bytes, and key that build by its inputs so a rerun reuses it. Every other rung builds the dev profile with incremental on, because fat LTO and one codegen unit run on one core and a version raise invalidates them. `16_rust-production.md` § The release profile has the numbers.
+- Start what a suite needs before the suite starts. `ctl test` starts its own throwaway database before the first suite marked `db`, because a suite that meets a refused connection fails after its build and its first minutes, and names no cause. `02_dynamic-tests.md` owns the rules of that database.
+- Build the release profile in a rung only for a test that must run the shipped bytes, and key that build by its inputs so a rerun reuses it. Every other rung builds the dev profile with incremental on, because fat LTO and one codegen unit run on one core and a version raise invalidates them. `project-setup/references/16_rust-production.md` § The release profile has the numbers.
 - Build independent packages at the same time. Two engines that share no target folder build in parallel within the job budget, because one after another the run waits on the sum of their times, and in parallel on the slowest.
 - Land finished work with `ctl merge` alone. Its gate runs on the merged tree with the versions set; a `ctl gate` run before it checks a tree that the version raise then changes, so the work pays two full gates.
 - Bound the fan-out by the budget. A lane is one of several commands a runner starts at once. A runner that starts lanes takes their count from a key in the TESTING section of `.env`, with a default derived from the machine. The runner divides `CARGO_BUILD_JOBS` between its lanes, because four lanes that each take eight jobs start thirty-two compilers.
@@ -167,7 +167,7 @@ These hold for any project, and for every runner a project adds. The order of th
 - Wait for `ctl gate` to exit. Then read its closing line, instead of polling its output, because each poll spends context on partial output and only the closing line is the verdict.
 - Keep the default suite of each app under about a minute warm. A test that needs more, such as a large corpus or a long fuzz, goes behind an opt-in switch, because the default suite runs on every change that reaches the app and its cost is paid each time.
 - Test the contract, not old bytes. A test asserts what the code promises: an output's shape, a round trip, a refusal by name. A test that compares a new build's output byte for byte with an old release's output fails on every intended change, and someone then spends a run proving the change was intended.
-- Follow the suite rules in `10c_dynamic-tests.md` § Rules: one setup per suite, disposable resources the run owns, waits on an exact state, and heavy tests behind an opt-in switch.
+- Follow the suite rules in `02_dynamic-tests.md` § Rules: one setup per suite, disposable resources the run owns, waits on an exact state, and heavy tests behind an opt-in switch.
 
 ## Template
 

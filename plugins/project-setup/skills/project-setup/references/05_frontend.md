@@ -165,7 +165,7 @@ No component, hook, route or store calls `fetch` directly. `lib/api/` owns four 
 | Caps | Component 150 lines, route file 50: split. The numbers live in `11_conventions.md` § Caps. A piece imported by two modules: promote it. |
 | Cross the boundary with types | A module exposes `index.tsx`. Nobody reaches into another module's files. Never import a DTO across modules to reuse a shape; duplicate it. `11_conventions.md` § Scope says why. |
 
-Mechanical checks (empty output = compliant; a lint rule per `10b_static-checks.md` § Layer rules is the durable form):
+Mechanical checks (empty output = compliant; a lint rule per `project-testing/references/01_static-checks.md` § Layer rules is the durable form):
 
 ```bash
 grep -rEn --include='*.tsx' 'text-\[|bg-\[#|\bp-\[|var\(--' src/modules src/routes src/app src/layout      # arbitrary values, raw var()
