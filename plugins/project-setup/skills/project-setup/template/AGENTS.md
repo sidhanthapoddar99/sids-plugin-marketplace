@@ -31,7 +31,7 @@ These bind every agent on every change.
 | Theme modes | `<light + dark · light only (marketing)>` |
 | Protection tier | `<none · captcha (Turnstile) · managed WAF>` |
 | Gate ladder | `lint typecheck test check` |
-| Add-ons installed | `<none · git hooks · memory/ · browser suite>` |
+| Optional pieces added | `<none · git hooks · memory/ · browser suite>` |
 | Package stage | `<not a library · source-only (private) · published>` |
 
 ## Skeletons

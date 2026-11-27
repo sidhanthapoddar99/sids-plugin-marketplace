@@ -16,9 +16,9 @@ This page is the choice. How to build the thing chosen: `05_frontend.md`, `06_ba
 | bun | JS runtime, package manager, script runner | Preferred. `npm` is the fallback when a tool does not work under bun. |
 | AI harness | Claude Code, Codex | Read `AGENTS.md`, and `memory/` when it exists. Both hosts get the same brief. `.mcp.json` at the root is committed project config; secrets in it are `${VAR}`, never literals. |
 | agent-ks | Docs site and issue tracker | Owns `docs/`. |
-| lefthook | Git hooks. Add-on | Lint on commit, tests on push. Joins when the user asks, usually at the second contributor. `ctl setup` runs `lefthook install` when `lefthook.yml` exists, or the hooks never fire. |
+| lefthook | Git hooks. Optional | Lint on commit, tests on push. Joins when the user asks, usually at the second contributor. `ctl setup` runs `lefthook install` when `lefthook.yml` exists, or the hooks never fire. |
 
-Template: `template/.mise.toml`. Add-on: `additional-template/lefthook.yml`.
+Template: `template/.mise.toml`. Git hooks add `lefthook` (`10b_static-checks.md` § Git hooks).
 
 ## Frontend
 

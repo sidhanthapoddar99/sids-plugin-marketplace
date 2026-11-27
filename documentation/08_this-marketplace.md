@@ -15,7 +15,7 @@ sids-plugin-marketplace/
 ├── .agents/
 │   └── plugins/
 │       └── marketplace.json      # Codex catalogue
-├── Documentation/                # this reference doc set
+├── documentation/                # this reference doc set
 ├── plugins/
 │   ├── project-setup/
 │   │   ├── .claude-plugin/
@@ -26,8 +26,7 @@ sids-plugin-marketplace/
 │   │   │   └── project-setup/
 │   │   │       ├── SKILL.md
 │   │   │       ├── references/
-│   │   │       ├── template/           # the floor every repo starts from
-│   │   │       └── additional-template/ # opt-in add-ons: hooks, memory/, e2e
+│   │   │       └── template/           # the floor every repo starts from
 │   │   ├── LICENSE
 │   │   └── README.md
 │   └── instruction-writing/      # same shape: two manifests, one skill with references/

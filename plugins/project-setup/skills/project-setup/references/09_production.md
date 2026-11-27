@@ -80,7 +80,7 @@ Walk this before the first public deploy, and again when a new service joins. Th
 
 - [ ] `audit` and `build` are in `RUNGS` and in the `Gate ladder` row of `AGENTS.md`; the audit tools are in `.mise.toml` (`10b_static-checks.md`)
 - [ ] the security review has been walked and its answers recorded (`10a_review.md`, `07_security.md`)
-- [ ] git hooks are installed when more than one person commits (`additional-template/README.md`)
+- [ ] git hooks are installed when more than one person commits (`10b_static-checks.md` § Git hooks)
 - [ ] production `CMD` (gunicorn, one process for Rust/Go/Node); worker count matches the CPU limit; recycling with jitter on Python
 - [ ] the product has a version in the files `scripts/release/versions.sh` lists, and branches land through `ctl merge` (`15_releases.md`)
 - [ ] every Rust or WASM image walks `16_rust-production.md` § Checklist: the release profile, `wasm-opt`, pinned tools, parallel stages, bounded caches

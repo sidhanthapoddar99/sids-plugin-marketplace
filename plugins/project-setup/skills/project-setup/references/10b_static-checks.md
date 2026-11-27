@@ -92,7 +92,6 @@ Repo-level rules, the env contract and the compose shape, stay in `ctl check`. T
 - A `test` rung with no test file passes and says so on its own line, "no test file yet", and the closing line says how many suites ran. The suite is found by the names `10c_dynamic-tests.md` mandates; a suite under other names is skipped with the same warning, so the names are the rule.
 - Adding a rung beyond the four is the user's decision. Recommend it with the reason; do not add it unasked, and do not add it during a bootstrap.
 - The audit tools (`gitleaks`, `cargo-audit`, `govulncheck`) join `.mise.toml` when the `audit` rung joins, not before.
-- `lefthook.yml` is an add-on: `ctl gate lint --staged` is the shape of a pre-commit hook, `ctl test` of a pre-push hook. A hook never calls a tool directly. `additional-template/lefthook.yml`.
 - CI, when it exists, runs `WORKTREE_ONLY=0 ctl gate --delta <base>` and nothing else, because a CI checkout has no uncommitted changes for a plain `ctl gate` to check. `WORKTREE_ONLY=0` turns off the main-tree guard, because a CI clone is a main tree with no slots (`13_worktree.md` § The main-tree guard). On a pull request, `<base>` is the target branch as CI fetched it, such as `origin/main`. On a push, `<base>` is the commit the branch held before the push. The checkout needs the history back to `<base>`, because `--delta` stops when it cannot find `<base>` or the merge base. PR builds get no secrets.
 
 ## Verbs
@@ -100,3 +99,23 @@ Repo-level rules, the env contract and the compose shape, stay in `ctl check`. T
 The verbs are listed once, in `08_ctl.md` § Verbs. The ones this page uses: `ctl gate [--changed | --delta <base> | --all] [-q]`, `ctl gate static | dynamic`, `ctl gate <rung>`, `ctl gate clones`, `ctl check`.
 
 Template: `template/scripts/gate/` (`all.sh` = the ladder, its two groups and its modes, one file per rung, `_gate.sh` = the rung contract and `--quiet`, `_targets.sh` = the apps lint, typecheck and test check, `_changed.sh` = what a changed-only run selects, `_lock.sh` = one gate run per user under a memory lid).
+
+## Git hooks
+
+Optional, on the user's word. Usually earned at the second contributor, or with CI. A hook calls `ctl`, never a tool directly, so a hook and the gate cannot drift: `ctl gate lint --staged` on commit, `ctl test` on push. Save this as `lefthook.yml` at the root, add `lefthook` to `.mise.toml` `[tools]` with a resolved version, and run `ctl setup`, which runs `lefthook install`; without that the hooks never fire. Add `lefthook` to the `Dev` row of the `Stack` table in `AGENTS.md`. Once added, the hooks stay.
+
+```yaml
+pre-commit:
+  commands:
+    lint:
+      run: ctl gate lint --staged
+    no-data:
+      # data/ and logs/ ignore themselves, but a forced add or a moved .gitignore lets a dump through,
+      # and git history keeps it forever
+      run: '! git diff --cached --name-only | grep -E "^(data|logs)/" || { echo "refusing to commit under data/ or logs/"; exit 1; }'
+pre-push:
+  commands:
+    test:
+      run: ctl test
+```
+

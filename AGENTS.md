@@ -21,7 +21,7 @@ The manual sync checklist. Run through it after any change to a plugin's name, v
 2. Every plugin listed in the Codex catalogue must exist in the Claude catalogue with the same `name`.
 3. A Claude relative-path source maps to a Codex `{"source": "local", "path": "./plugins/<name>"}`.
 4. A Claude `git-subdir` source maps to a Codex `{"source": "url", "url": ..., "path": ...}`. Copy `ref` or `sha` if set.
-5. A Codex entry needs `policy` and `category` on every plugin. Use `{"installation": "AVAILABLE", "authentication": "ON_INSTALL"}` and one of the official display buckets. See `Documentation/04_codex.md`.
+5. A Codex entry needs `policy` and `category` on every plugin. Use `{"installation": "AVAILABLE", "authentication": "ON_INSTALL"}` and one of the official display buckets. See `documentation/04_codex.md`.
 6. A remote plugin has no `.codex-plugin/plugin.json` here, so its Codex entry carries `interface.displayName` and `interface.shortDescription` inline. Codex treats extra entry keys as a fallback manifest and reads the remote repo's own `plugin.json` at install.
 
 Two Codex constraints that shape what can ship:
@@ -33,23 +33,23 @@ Skill content is shared verbatim. `SKILL.md` frontmatter (`name`, `description`)
 
 ## Doc reference
 
-`Documentation/` is a ten-file reference on plugins, marketplaces and skills across
-Claude Code, Codex, Hermes and OpenCode. Start at `Documentation/00_index.md`. It is
+`documentation/` is a ten-file reference on plugins, marketplaces and skills across
+Claude Code, Codex, Hermes and OpenCode. Start at `documentation/00_index.md`. It is
 written in simple technical English so a human and an AI can read the whole set in
 one go. Keep it that way: short sentences, defined terms, tables and diagrams, and
 no growth beyond ten files without a reason.
 
 | Question | File |
 |---|---|
-| What is a skill, plugin, marketplace | `Documentation/01_concepts.md` |
-| Claude Code plugin anatomy, storage, install | `Documentation/02_claude-code-plugins.md` |
-| Claude Code marketplace.json, sources, pinning | `Documentation/03_claude-code-marketplaces.md` |
-| Codex plugins and marketplaces | `Documentation/04_codex.md` |
-| Hermes skills | `Documentation/05_hermes.md` |
-| OpenCode plugins and skills | `Documentation/06_opencode.md` |
-| One skill for every host | `Documentation/07_skills-portable.md` |
-| How this repo is wired | `Documentation/08_this-marketplace.md` |
-| Side-by-side tables | `Documentation/09_comparison.md` |
+| What is a skill, plugin, marketplace | `documentation/01_concepts.md` |
+| Claude Code plugin anatomy, storage, install | `documentation/02_claude-code-plugins.md` |
+| Claude Code marketplace.json, sources, pinning | `documentation/03_claude-code-marketplaces.md` |
+| Codex plugins and marketplaces | `documentation/04_codex.md` |
+| Hermes skills | `documentation/05_hermes.md` |
+| OpenCode plugins and skills | `documentation/06_opencode.md` |
+| One skill for every host | `documentation/07_skills-portable.md` |
+| How this repo is wired | `documentation/08_this-marketplace.md` |
+| Side-by-side tables | `documentation/09_comparison.md` |
 
 ## What to NOT do
 
@@ -57,4 +57,4 @@ no growth beyond ten files without a reason.
 - Do not edit one host layer without the other. Walk the checklist above.
 - Do not add a generator or sync script for the Codex layer. Four plugins are cheaper to sync by hand than to keep a generator honest.
 - Do not add an upstream-tracking or soft-fork mechanism. This repo vendors nothing.
-- Do not expand `Documentation/` back into a many-file reference. Add to an existing file or replace one.
+- Do not expand `documentation/` back into a many-file reference. Add to an existing file or replace one.

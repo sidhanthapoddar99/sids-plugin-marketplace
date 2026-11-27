@@ -11,7 +11,7 @@ Unit tests are floor work. Writing a test beside non-trivial logic is ordinary w
 | One function, class or module; boundaries; error paths; regressions | Unit testing | `test` | Floor | `ctl test [app…]`, `ctl gate test` |
 | Real database, HTTP APIs, queues, third-party clients | Integration testing | `test`, more files | Later: the first database-backed feature you would be sorry to break | same |
 | Data races | Race detection | `-race` inside `test` | Floor, Go only, always on | same |
-| One full user flow through a browser | Smoke test | the first e2e spec | Much later, add-on: `additional-template/apps/example-single-web-app-vite/e2e/` | `ctl test e2e`, `ctl gate e2e` |
+| One full user flow through a browser | Smoke test | the first e2e spec | Much later: § The browser suite | `ctl test e2e`, `ctl gate e2e` |
 | Every critical flow, failure and recovery | End-to-end, system testing | `e2e` | Much later: a flow you would page someone for | same |
 | Random and malformed input, invariants | Property-based testing, fuzzing | `fuzz` | By name: a parser or a codec exists | `ctl gate fuzz [--time S]` |
 | Load, stress, leaks, benchmarks | Performance and load testing | `perf` | By name: a latency or throughput target exists | `ctl gate perf` |
@@ -64,4 +64,9 @@ No root `tests/` folder. Each app owns its suite and its `test` script (`bun tes
 
 The verbs are listed once, in `08_ctl.md` § Verbs. The ones this page uses: `ctl test [app…|e2e]`, `ctl gate test | e2e`, `ctl gate dynamic`, `ctl gate fuzz | perf`, `ctl build save`.
 
-Template: `template/scripts/test/` (`test.sh` = every app's suite, `_test-database.sh` = the throwaway servers, `e2e.sh` = the throwaway stack, `build.sh` = frozen builds), `template/scripts/gate/_targets.sh` = the apps `ctl test` runs, and `template/apps/example-api-python/tests/` = a database suite on workers. Add-on: `additional-template/apps/example-single-web-app-vite/e2e/`.
+Template: `template/scripts/test/` (`test.sh` = every app's suite, `_test-database.sh` = the throwaway servers, `e2e.sh` = the throwaway stack, `build.sh` = frozen builds), `template/scripts/gate/_targets.sh` = the apps `ctl test` runs, and `template/apps/example-api-python/tests/` = a database suite on workers. The browser suite: § The browser suite.
+
+## The browser suite
+
+Optional, on the user's word: add it when a user flow is worth protecting. It is Playwright specs, one file per user flow, in `e2e/` inside the frontend that owns `/`. `ctl test e2e` runs them against a built stack (`ctl up +expose` on a throwaway `DATA_DIR`), never against the dev server. To add it: add `@playwright/test` to that app's devDependencies and `"test:e2e": "playwright test"` to its scripts, then add `e2e` to `RUNGS` in `scripts/gate/all.sh` and to the `Gate ladder` row in `AGENTS.md`. Once added, it stays.
+

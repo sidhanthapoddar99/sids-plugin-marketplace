@@ -4,7 +4,7 @@ Rules that hold across every file and every change. Each one is an audit finding
 
 ## The agent brief
 
-`AGENTS.md` at the root is the brief. The working rules are its `Working rules` section. Template: `template/AGENTS.md`. Add-on: `additional-template/memory/`, for a project whose rule sets the user wants as separate files.
+`AGENTS.md` at the root is the brief. The working rules are its `Working rules` section. Template: `template/AGENTS.md`.
 
 Every `AGENTS.md` has a `CLAUDE.md` beside it whose whole content is `@AGENTS.md`, because Claude Code reads `CLAUDE.md` and loads `AGENTS.md` only through that import, while Codex reads `AGENTS.md`. The import gives both hosts one text. A `CLAUDE.md` is a plain file, not a symlink, because a symlink breaks on a checkout that does not keep links.
 

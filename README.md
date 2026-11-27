@@ -8,7 +8,7 @@ A marketplace is a catalogue of plugins that users can install with one command.
 
 1. **Distribute Sid's in-house plugins** — `project-setup` (personal project / monorepo conventions) is kept in this repo under `plugins/`. `agent-ks` and `uvenv` are listed here and live in their own repos.
 2. **Curate community plugins** — once submissions land, third-party plugins are listed alongside the in-house ones. Users get a single `add` command for everything in the catalogue.
-3. **Carry a short reference doc set** — `Documentation/` is a ten-file reference on how plugins, marketplaces and skills work across Claude Code, Codex, Hermes and OpenCode. Written in simple technical English for humans and AI agents alike.
+3. **Carry a short reference doc set** — `documentation/` is a ten-file reference on how plugins, marketplaces and skills work across Claude Code, Codex, Hermes and OpenCode. Written in simple technical English for humans and AI agents alike.
 
 ---
 
@@ -110,7 +110,7 @@ That's it. The marketplace itself only carries the index — your plugin lives i
 
 ### Other source forms
 
-The `github` form above is the most common. The `source` field also accepts `url` (any git repo, GitLab/Bitbucket/etc.), `git-subdir` (plugin in a monorepo subdirectory), `npm` (plugin published as an npm package), or a relative path string. See [`Documentation/03_claude-code-marketplaces.md`](Documentation/03_claude-code-marketplaces.md).
+The `github` form above is the most common. The `source` field also accepts `url` (any git repo, GitLab/Bitbucket/etc.), `git-subdir` (plugin in a monorepo subdirectory), `npm` (plugin published as an npm package), or a relative path string. See [`documentation/03_claude-code-marketplaces.md`](documentation/03_claude-code-marketplaces.md).
 
 ### Submission review
 
@@ -126,19 +126,19 @@ On approval, your PR is merged and the marketplace ref is bumped — users will 
 
 ## Documentation
 
-`Documentation/` is ten files. Start at [`00_index.md`](Documentation/00_index.md).
+`documentation/` is ten files. Start at [`00_index.md`](documentation/00_index.md).
 
 | File | Read this when |
 |---|---|
-| [`01_concepts`](Documentation/01_concepts.md) | You want the platform-neutral definitions of skill, plugin and marketplace |
-| [`02_claude-code-plugins`](Documentation/02_claude-code-plugins.md) | You write, install or debug a Claude Code plugin |
-| [`03_claude-code-marketplaces`](Documentation/03_claude-code-marketplaces.md) | You run a Claude Code marketplace or pin a source |
-| [`04_codex`](Documentation/04_codex.md) | You ship a plugin or marketplace to Codex CLI |
-| [`05_hermes`](Documentation/05_hermes.md) | You write or share a skill for Hermes Agent |
-| [`06_opencode`](Documentation/06_opencode.md) | You write a plugin or skill for OpenCode |
-| [`07_skills-portable`](Documentation/07_skills-portable.md) | You want one skill that works on every host |
-| [`08_this-marketplace`](Documentation/08_this-marketplace.md) | You add a plugin to this repo or cut a release |
-| [`09_comparison`](Documentation/09_comparison.md) | You need the side-by-side tables |
+| [`01_concepts`](documentation/01_concepts.md) | You want the platform-neutral definitions of skill, plugin and marketplace |
+| [`02_claude-code-plugins`](documentation/02_claude-code-plugins.md) | You write, install or debug a Claude Code plugin |
+| [`03_claude-code-marketplaces`](documentation/03_claude-code-marketplaces.md) | You run a Claude Code marketplace or pin a source |
+| [`04_codex`](documentation/04_codex.md) | You ship a plugin or marketplace to Codex CLI |
+| [`05_hermes`](documentation/05_hermes.md) | You write or share a skill for Hermes Agent |
+| [`06_opencode`](documentation/06_opencode.md) | You write a plugin or skill for OpenCode |
+| [`07_skills-portable`](documentation/07_skills-portable.md) | You want one skill that works on every host |
+| [`08_this-marketplace`](documentation/08_this-marketplace.md) | You add a plugin to this repo or cut a release |
+| [`09_comparison`](documentation/09_comparison.md) | You need the side-by-side tables |
 
 For skill authoring, use the `skill-creator` skill that ships with Claude Code.
 
@@ -151,7 +151,7 @@ For skill authoring, use the `skill-creator` skill that ships with Claude Code.
 ├── .claude-plugin/marketplace.json   # the marketplace manifest — Claude Code
 ├── .agents/plugins/marketplace.json  # the marketplace manifest — Codex, kept in sync by hand
 ├── CLAUDE.md                         # agent guidance for working in this repo
-├── Documentation/                    # ten-file reference: plugins, marketplaces, skills across four hosts
+├── documentation/                    # ten-file reference: plugins, marketplaces, skills across four hosts
 ├── plugins/
 │   ├── project-setup/                # personal project / monorepo conventions
 │   └── instruction-writing/          # how to write CLAUDE.md, AGENTS.md, skills, briefs

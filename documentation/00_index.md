@@ -77,7 +77,7 @@ These rules hold in every file of the set.
 4. Each file leads with its answer, then gives the detail.
 5. Each file ends with a `## Sources` section listing the URLs it relied on.
 6. Facts were checked on 2026-09-03 against Claude Code 2.1.259 and `codex-cli` 0.149.1. Hermes and OpenCode facts come from their official docs, not from a local install.
-7. This ten-file set replaces the older 90-file reference under `Documentation/ClaudePlugin/` and `Documentation/ClaudeSettings/`.
+7. This ten-file set replaces the older 90-file reference under `documentation/ClaudePlugin/` and `documentation/ClaudeSettings/`.
 
 ## Sources
 

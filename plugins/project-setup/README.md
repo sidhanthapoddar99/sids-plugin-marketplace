@@ -12,7 +12,6 @@ The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one 
 | `skills/project-setup/scripts/template.sh` | Copies `template/` into a repo, and verifies a repo's `ctl` and shared helpers against it. Runs the same on Claude Code and Codex |
 | `skills/project-setup/references/01_layout.md` to `16_rust-production.md` | Twenty pages. Each owns one question: layout, env, routing, stack, frontend, backend, security, `ctl`, the compose model of `ctl up`, production, review passes, static checks, dynamic tests, test speed and resources, conventions and audit order, HTTP and TLS, worktrees, development sign-in, releases, Rust and WASM production builds |
 | `skills/project-setup/template/` | The floor of the tree. `ctl`, `scripts/`, `docker/`, the env template, `AGENTS.md` and `CLAUDE.md` are real and run. The app folders are shape only |
-| `skills/project-setup/additional-template/` | The add-ons a repo gains by name: git hooks, `memory/`, a browser suite. Its `README.md` says when each is earned |
 | `../../evals/project-setup/` | The test prompts and fixtures used to check the skill with skill-creator. Kept outside the plugin so installs do not carry them |
 
 ## What the template gives you
