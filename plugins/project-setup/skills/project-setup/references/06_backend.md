@@ -62,37 +62,34 @@ Worker count matches the container's CPU limit (`09_production.md`): nine worker
 
 Use SQLx's command-line tool, `sqlx-cli`, for relational database migrations in every project,
 whatever the backends' language. Keep SQL under `apps/database/postgres/migrations/`. The migration
-Dockerfile pins `sqlx-cli`, compiles it into one self-contained program and puts it alone in an
-empty image of about 11 MB, so development, tests and production use the same runner, and the host
+image holds `sqlx-cli` alone, one self-contained program in an otherwise empty image of about 11 MB,
+so development, tests and production use the same runner, and the host
 needs Docker, not a SQLx installation. A Go or Python project runs the same image as a Rust one,
 because the image runs SQL files and links no application code. SQLx owns the history table,
 `_sqlx_migrations`, and its checksums; do not add another ledger, ORM migration runner or schema
 fingerprint protocol.
 
-The image holds no migration. Each run mounts the checkout's `migrations/` folder read-only, so one
-image serves every project and worktree on a machine whose Dockerfile is the same, and a new
-migration needs no build. `ctl` names it from the Dockerfile, `sqlx-migrate:<SQLX_VERSION>-<hash>`,
-not from `REGISTRY` and `TAG`, so a project that changes its Dockerfile gets its own image instead of
-replacing the one other projects run (`MIGRATE_IMAGE`, `scripts/common/_images.sh`). The build reads
-nothing but the Dockerfile, so an image with that name is that file's build: `ctl` builds it with
-`docker build`, only when no image has the name, and never through compose, so the shared name keeps
-one image and a build argument cannot change what it holds. To rebuild it on purpose, remove it with
-`docker image rm`. Compose's `migrate` service has no `build:`, so no deploy's image retention lists it;
-the image carries the label `ctl.shared=true` for a cleanup that must tell it apart. The container runs
-as the user running `ctl` (`MIGRATE_USER`), so it reads every migration that user can, whatever the
-umask; when `ctl` runs as root it runs as `65532`, never as root. Because the files come from the
-checkout, a deploy (`TAG=auto` or a pinned tag) refuses to start when the checkout's files under
+The image holds no migration. Each run mounts the checkout's `migrations/` folder read-only, so a new
+migration needs no build. This skill publishes the image as
+`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<sqlx-cli version>`, for amd64 and arm64, from
+`images/psg-sqlx-migrate/Dockerfile` in the plugin folder, two levels above the skill folder.
+`docker/compose.base.yaml` names one published version by its digest, so that file alone decides what
+runs: a later publish of the same tag changes no project, and compose downloads the image once per
+machine, when it is missing. To move to a newer `sqlx-cli`, replace the `image:` line with the newer
+tag and its digest, then run `ctl db migrate check`. Compose's `migrate` service has no `build:`, so no
+deploy's image retention lists it. The container runs as the user running `ctl` (`MIGRATE_USER`,
+`scripts/common/_images.sh`), so it reads every migration that user can, whatever the umask; when
+`ctl` runs as root it runs as `65532`, never as root. Because the files come from the checkout, a
+deploy (`TAG=auto` or a pinned tag) refuses to start when the checkout's files under
 `MIGRATION_PATHS` are not the deployed commit's, an ignored file in the migrations folder included
-(`09_production.md`). A project that keeps Flyway, or another runner, declares no `ARG SQLX_VERSION`
-in its Dockerfile; `ctl` then names no shared image, and its compose file names its own.
+(`09_production.md`). A project that keeps Flyway, or another runner, changes the `migrate` service
+and `scripts/db/migrate.sh` to run it.
 
 Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.
 `ctl up` runs it before any application starts, and the applications wait for it to exit 0, so a
 failed migration starts no application. `ctl dev` runs it through `ctl db migrate up` on every
-launch, because a running data core can still lack the checkout's newest file. `ctl` builds the
-image from that Dockerfile on the machine that runs it, the first time a verb needs it. That build
-downloads the Rust image and compiles `sqlx-cli`, about a minute on 8 CPUs with a fast connection;
-after it, no verb in any project with the same Dockerfile builds it again.
+launch, because a running data core can still lack the checkout's newest file. The first run on a
+machine downloads the image, about 3 MB compressed; every later run in any project uses that copy.
 
 Use `ctl db migrate new "description"` to create a file named `<UTC timestamp>_<description>.sql`.
 The number before the first `_` is the version: SQLx reads it from the name and applies pending
@@ -154,9 +151,10 @@ Redis uses its config file. Object-store bucket initialization is an application
 a SQL migration. Keep those ownership boundaries explicit instead of routing unrelated storage
 through the migration image.
 
-Template: `template/apps/database/README.md`, `template/apps/database/postgres/Dockerfile` and its
-`.dockerignore`, `template/apps/database/postgres/migrations/1_extensions.sql`,
-`template/scripts/db/migrate.sh`, and `migrate_image_resolve` in `template/scripts/common/_images.sh`.
+Template: `template/apps/database/README.md`, `template/apps/database/postgres/migrations/1_extensions.sql`,
+`template/scripts/db/migrate.sh`, the `migrate` service in `template/docker/compose.base.yaml`, and
+`MIGRATE_USER` in `template/scripts/common/_images.sh`. The image: `images/psg-sqlx-migrate/Dockerfile`
+in the plugin folder, published by `.github/workflows/psg-sqlx-migrate.yml` in the skill's repo.
 `2_users.sql` and `3_development_identity.sql` create the users table and the reserved `default`
 user. `14_development-sign-in.md` owns their rules.
 

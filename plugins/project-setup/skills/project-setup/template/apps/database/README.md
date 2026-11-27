@@ -1,15 +1,15 @@
 # Database ownership
 
 Relational schema changes are SQL migrations, applied by the SQLx command-line tool whatever
-the backends' language. The migration `Dockerfile` pins the tool and compiles it into an image of
-about 11 MB that holds nothing else; no host CLI is needed. Each run mounts `postgres/migrations/`
-read-only, so every project on the machine with the same `Dockerfile` shares one image, and a new
-migration needs no build. `ctl` builds the image only when it is missing, and runs it as your own
-user, so it reads every migration you can.
+the backends' language. It runs from a published image of about 11 MB that holds nothing else,
+`ghcr.io/sidhanthapoddar99/psg-sqlx-migrate`, which `docker/compose.base.yaml` names by digest; no
+host CLI is needed. Each run mounts `postgres/migrations/` read-only, so a new migration needs no
+build, and one download serves every project on the machine. It runs as your own user, so it reads
+every migration you can.
 
 | Folder | Holds | Applied by |
 |---|---|---|
-| `postgres/` | SQL in `migrations/`, named `<version>_<description>.sql`, and the migration `Dockerfile` with its `.dockerignore` | `ctl db migrate` and Compose's `migrate` one-shot |
+| `postgres/` | SQL in `migrations/`, named `<version>_<description>.sql` | `ctl db migrate` and Compose's `migrate` one-shot |
 | `neo4j/` | `init.cypher` constraints and indexes | `neo4j-init` one-shot |
 | `redis/` | `redis.conf` | mounted by Compose |
 

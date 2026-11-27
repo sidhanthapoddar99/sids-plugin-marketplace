@@ -43,14 +43,11 @@ case "$mode" in up|status|check) ;; down) die 'Migrations are forward-only; crea
 require_env; require_docker
 services=$(dc ps --status running --services) || die 'cannot inspect this project database services'
 printf '%s\n' "$services" | grep -qx postgres || die 'PostgreSQL is not running for this project; start the data stack first'
-# migrator <sqlx migrate subcommand…> — run the shared migration image against this project's database,
-# with this checkout's migration files mounted (docker/compose.base.yaml, service migrate).
+# migrator <sqlx migrate subcommand…> — run the migration image against this project's database, with
+# this checkout's migration files mounted (docker/compose.base.yaml, service migrate). Compose downloads
+# the image when the machine lacks it and prints that on stderr, so the report check reads stays clean.
 migrator() {
   local argv=() tty=()
-  # dc_build makes the shared image only when it is missing. Keep build output separate from the report
-  # check reads. The explicit return stops a refused build inside $(migrator …) too, where bash does not
-  # apply set -e.
-  dc_build "$MIGRATE_SERVICE" >&2 || return
   [[ -t 0 && -t 1 ]] || tty=(-T)
   mapfile -t argv < <(compose_argv -f "$BASE" run --rm --no-deps "${tty[@]}" "$MIGRATE_SERVICE" "$@")
   "${argv[@]}"

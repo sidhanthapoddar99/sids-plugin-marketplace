@@ -209,13 +209,14 @@ def retention_repo(root: Path, **options: object) -> dict[str, str]:
             {"tag": "t1", "created": "2026-10-26T10:00:00Z"},
         ],
         "postgres": [{"tag": f"1{n}", "created": f"2026-01-0{n}T00:00:00Z"} for n in range(1, 6)],
-        # the shared migration image: compose does not build it and other projects run it, so never listed
-        "sqlx-migrate": [{"tag": f"0.9.{n}-{n:012x}", "created": f"2026-02-0{n}T00:00:00Z"} for n in range(1, 6)],
+        # the published migration image: compose does not build it and other projects run it, so never listed
+        "ghcr.io/sidhanthapoddar99/psg-sqlx-migrate": [
+            {"tag": f"0.9.{n}", "created": f"2026-02-0{n}T00:00:00Z"} for n in range(1, 6)],
     }
     services = {
         "api": {"build": ".", "image": "example/api:current"},
         "web": {"build": ".", "image": "example/web:current"},
-        "tool": {"image": "sqlx-migrate:0.9.5-000000000005", "pull_policy": "never"},
+        "tool": {"image": f"ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:0.9.5@sha256:{'0' * 64}"},
         "postgres": {"image": "postgres:15"},
     }
     return deploy_repo(root, services, images=images, **options)
@@ -345,8 +346,7 @@ def test_every_built_service_never_pulls_and_third_party_images_are_untouched() 
     built = [(file, name) for file, name, service in compose_services() if "build" in service]
     assert built, "the template builds no service"
     for file, name, service in compose_services():
-        # the shared migration image has no build:, because ctl builds it itself; it never pulls either
-        if "build" in service or "MIGRATE_IMAGE" in str(service.get("image", "")):
+        if "build" in service:
             assert service.get("pull_policy") == "never", f"{file}: {name} builds from source without pull_policy: never"
         else:
             assert "pull_policy" not in service, f"{file}: {name} is a third-party image; leave its pull policy alone"

@@ -5,10 +5,8 @@ repository with an isolated git configuration. A recording docker shim stores ea
 compose would read from the shell, so a refused build is proven to reach no docker command at all.
 """
 
-import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -28,8 +26,6 @@ import json, os, sys
 from pathlib import Path
 with (Path(os.environ["CTL_ROOT"]) / "calls.jsonl").open("a") as stream:
     stream.write(json.dumps({"tag": os.environ.get("TAG"), "args": sys.argv[1:]}) + "\n")
-if sys.argv[1:3] == ["image", "inspect"]:
-    sys.exit(int(os.environ.get("IMAGE_INSPECT_EXIT", "0")))   # 0: the image exists
 '''
 
 
@@ -187,83 +183,14 @@ def test_soft_loading_names_a_bad_tag_and_goes_on(tmp_path: Path) -> None:
     assert "is not a Docker image tag" in result.stderr
 
 
-# ── the shared migration image: named from its Dockerfile, not from REGISTRY or TAG ──
+# ── the migration container's user ──
 
-DOCKERFILE = Path(__file__).resolve().parents[2] / "template/apps/database/postgres/Dockerfile"
-
-
-def with_dockerfile(root: Path, text: str | None = None) -> Path:
-    path = root / "apps/database/postgres/Dockerfile"
-    path.parent.mkdir(parents=True)
-    path.write_text(DOCKERFILE.read_text() if text is None else text)
-    return root
-
-
-def migrate_image(root: Path, body: str = 'printf "%s" "${MIGRATE_IMAGE-}"', **shell: str) -> str:
-    result = run(root, body, **shell)
-    assert result.returncode == 0, result.stderr
-    return result.stdout
-
-
-def test_the_migration_image_is_named_from_the_sqlx_version_and_the_dockerfiles_hash(tmp_path: Path) -> None:
-    version = re.search(r"^ARG SQLX_VERSION=(\S+)$", DOCKERFILE.read_text(), re.M).group(1)
-    digest = hashlib.sha256(DOCKERFILE.read_bytes()).hexdigest()[:12]
-    root = with_dockerfile(repo(tmp_path, "REGISTRY=example\nTAG=auto\n"))
-    # sourcing the library sets it, so a compose call without require_env (ctl stop, ctl ps) has it too
-    assert migrate_image(root) == f"sqlx-migrate:{version}-{digest}"
-    assert migrate_image(root, 'require_env; printf "%s" "$MIGRATE_IMAGE"') == f"sqlx-migrate:{version}-{digest}"
-
-
-def test_checkouts_with_the_same_dockerfile_share_one_image_and_a_changed_one_gets_its_own(tmp_path: Path) -> None:
-    first = with_dockerfile(repo(tmp_path / "one"))
-    second = with_dockerfile(repo(tmp_path / "two", "REGISTRY=other\nTAG=dev-slot-3\n"))
-    changed = with_dockerfile(repo(tmp_path / "three"), DOCKERFILE.read_text() + "# a project's own change\n")
-    assert migrate_image(first) == migrate_image(second) != migrate_image(changed)
-
-
-def test_a_dockerfile_without_sqlx_version_names_no_shared_image_and_breaks_nothing(tmp_path: Path) -> None:
-    # a project that kept Flyway, or its own runner: its compose file names its own migration image
-    root = with_dockerfile(repo(tmp_path), "FROM redgate/flyway:13.7.0\nCOPY sql /flyway/sql\n")
-    assert migrate_image(root, 'require_env; printf "%s|%s" "${MIGRATE_IMAGE-unset}" "${MIGRATE_USER-unset}"') == "unset|unset"
-
-
-@pytest.mark.parametrize("value", ["<version>", "", "latest version"])
-def test_a_sqlx_version_line_without_a_version_is_an_error(tmp_path: Path, value: str) -> None:
-    root = with_dockerfile(repo(tmp_path), DOCKERFILE.read_text().replace("ARG SQLX_VERSION=0.9.1", f"ARG SQLX_VERSION={value}"))
-    assert migrate_image(root) == ""
-    result = run(root, "require_env; echo reached")
-    assert result.returncode != 0
-    assert "reached" not in result.stdout
-    assert "is not a version, and it names the shared migration image" in result.stderr
-
-
-def test_the_container_runs_as_the_caller_and_a_stale_name_is_never_kept(tmp_path: Path) -> None:
-    root = with_dockerfile(repo(tmp_path))
+def test_the_migration_container_runs_as_the_caller_whatever_the_shell_exported(tmp_path: Path) -> None:
     uid, gid = os.getuid(), os.getgid()
     expected = "65532:65532" if uid == 0 else f"{uid}:{gid}"
-    assert migrate_image(root, 'printf "%s" "$MIGRATE_USER"') == expected
-    # a value a parent ctl exported for another checkout does not survive into one without the image
-    other = repo(tmp_path / "other")
-    body = 'require_env; printf "%s|%s" "${MIGRATE_IMAGE-unset}" "${MIGRATE_USER-unset}"'
-    assert migrate_image(other, body, MIGRATE_IMAGE="sqlx-migrate:0.0.1-stale", MIGRATE_USER="1:1") == "unset|unset"
-
-
-def test_a_checkout_without_the_dockerfile_has_no_migration_image(tmp_path: Path) -> None:
-    assert migrate_image(repo(tmp_path), 'require_env; printf "%s" "${MIGRATE_IMAGE-unset}"') == "unset"
-
-
-def test_a_build_makes_the_shared_image_only_when_it_is_missing_and_compose_never_builds_it(tmp_path: Path) -> None:
-    root = with_dockerfile(repo(tmp_path))
-    for present in (True, False):
-        shim = {"IMAGE_INSPECT_EXIT": "0" if present else "1"}
-        (root / "calls.jsonl").unlink(missing_ok=True)
-        result = run(root, "dc_build migrate", **shim)
-        assert result.returncode == 0, result.stderr
-        args = [entry["args"] for entry in json.loads("[" + ",".join((root / "calls.jsonl").read_text().splitlines()) + "]")]
-        assert ["image", "inspect", migrate_image(root)] in args
-        assert not any(call[:1] == ["compose"] and "build" in call for call in args)   # never compose's build
-        built = [call for call in args if call[:1] == ["build"]]
-        assert len(built) == (0 if present else 1)
-        if built:
-            assert built[0][-3:] == ["-t", migrate_image(root), str(root / "apps/database/postgres")]
-            assert "--label" in built[0] and "ctl.shared=true" in built[0]
+    # sourcing the library sets it, so a compose call without require_env (ctl stop, ctl ps) has it too,
+    # and a value a parent shell exported for another user never survives
+    result = run(repo(tmp_path), 'printf "%s|" "$MIGRATE_USER"; require_env; printf "%s" "$MIGRATE_USER"',
+                 MIGRATE_USER="1:1")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{expected}|{expected}"

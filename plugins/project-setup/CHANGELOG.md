@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0
+
+- The migration image is now published, and `ctl` no longer names or builds it. `ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:0.9.1` (PSG: Project Setup Guide) is public, for linux/amd64 and linux/arm64: `sqlx-cli` 0.9.1 alone, 11.4 MB, a 3.2 MB download. The template's `migrate` service names it by digest, `0.9.1@sha256:9c3147e5…`, so the compose file alone decides what runs and a later publish of the tag changes no project. Compose downloads it once per machine, when it is missing; `compose run` keeps that download on stderr, so `ctl db migrate check` reads a clean report.
+- The Dockerfile moved out of the template to `images/psg-sqlx-migrate/` in the plugin folder. `.github/workflows/psg-sqlx-migrate.yml` builds it on native amd64 and arm64 runners when that folder changes on `main`, and tags the pair with the Dockerfile's `ARG SQLX_VERSION`. A project no longer carries `apps/database/postgres/Dockerfile` or its `.dockerignore`.
+- Removed from `ctl`: `migrate_image_resolve`, `migrate_image_ensure` and `migrate_image_needed` in `_images.sh`, the migrate routing in `dc_build`, the image step in `_compose_start.sh`, the `MIGRATE_IMAGE` name and the shared-image case of the `pull_policy` rule. `_lib.sh` and `_compose_start.sh` are back to their 0.23 text. What stays: `MIGRATE_USER` (the container runs as the caller, or 65532 under root), the read-only mount, `ctl db migrate check`, and the deploy guard on migration files. `ctl check` now prints the user the migrate container runs as, in place of the image name.
+- To move to a newer `sqlx-cli`: change `ARG SQLX_VERSION` in the image's Dockerfile, prove the build with `CTL_TEST_MIGRATION_IMAGE` (the docstring of `tests/ctl/test_migration_image.py` gives the two commands), merge it so the workflow publishes, then replace the `image:` line with the new tag and digest.
+- A project on 0.24: delete `apps/database/postgres/Dockerfile` and `.dockerignore`, take the template's `scripts/common/`, `scripts/db/migrate.sh`, `scripts/test/_test-database.sh`, `scripts/config/check.sh` and the `migrate` service, then remove the old image with `docker image rm sqlx-migrate:<version>-<hash>`.
+- Tests: `test_migration_image.py` runs the published image the compose file names, or `CTL_TEST_MIGRATION_IMAGE`, and also proves the `sqlx-cli` version and both platforms. `test_compose.py` checks that the pinned tag is the Dockerfile's version. The image-naming tests in `test_image_tag.py` are now one test for `MIGRATE_USER`.
+
 ## 0.24.1
 
 - The bootstrap moved out of `SKILL.md` into its own page, `references/00_bootstrapping.md`: the two batches of questions, the confirmation, the ten steps and the delete table. A repo is bootstrapped once, so every other use of the skill no longer loads those 1,500 words; `SKILL.md` drops from about 4,000 words to 2,500 and keeps a pointer. `08_ctl.md` now points at the delete table there.

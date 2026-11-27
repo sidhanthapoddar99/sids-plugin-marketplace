@@ -131,7 +131,9 @@ test_database_start() {
   done
   if (( servers == 1 )); then step "migrating $TEST_DATABASE_TEMPLATE once ($migrate)"
   else step "migrating $TEST_DATABASE_TEMPLATE on each server at once ($migrate)"; fi
-  dc_build migrate >&2 || { test_database_stop; die "the migration image did not build"; }
+  # one download before the servers migrate at once, so no server waits on another's
+  docker image inspect "$migrate" >/dev/null 2>&1 || docker pull -q "$migrate" >/dev/null \
+    || { test_database_stop; die "the migration image $migrate did not download"; }
   test_database_migrate "$migrate" \
     || { test_database_stop; die "the migrations failed on the test database — see the migration output above"; }
   if (( servers == 1 )); then ok "test database ready on 127.0.0.1:${TEST_DATABASE_PORTS[0]}, $TEST_DATABASE_TEMPLATE migrated"

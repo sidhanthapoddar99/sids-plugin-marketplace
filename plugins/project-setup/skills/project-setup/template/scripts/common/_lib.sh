@@ -217,22 +217,7 @@ env_file_args() { local f; for f in "${ENV_FILES[@]}"; do [[ -f "$CTL_ROOT/$f" ]
 compose_argv()  { printf '%s\n' docker compose --project-directory "$CTL_ROOT"; env_file_args; (( $# == 0 )) || printf '%s\n' "$@"; }
 compose_cmd()   { resolve_storage_dirs || return; local -a argv; mapfile -t argv < <(compose_argv "$@"); "${argv[@]}"; }
 dc()     { compose_cmd -f "$BASE" "$@"; }
-# dc_build [service…] — every build of the base file goes through here. The shared migration image is
-# not compose's to build: a build of every service, or of the migrate service, makes it when it is
-# missing (migrate_image_ensure), and compose builds the rest.
-dc_build() {
-  image_tag_buildable || return
-  local arg want=0
-  local -a rest=()
-  if [[ -n ${MIGRATE_IMAGE-} ]]; then
-    (( $# )) || want=1
-    for arg in "$@"; do if [[ $arg == "$MIGRATE_SERVICE" ]]; then want=1; else rest+=("$arg"); fi; done
-    (( ! want )) || migrate_image_ensure || return
-    (( $# == 0 || ${#rest[@]} )) || return 0
-    set -- "${rest[@]}"
-  fi
-  dc build "$@"
-}
+dc_build() { image_tag_buildable || return; dc build "$@"; }   # every build of the base file goes through here
 
 # auto-discovery — no hard-coded list.
 #   compose.<name>.yaml   = config <name>   (a name holds no dot, so compose.m.* is never a config)
@@ -346,7 +331,6 @@ require_env() {
   expand_env_refs || exit 1
   rust_env_apply || exit 1
   image_tag_resolve || exit 1
-  migrate_image_resolve || exit 1
 }
 # rust_env_apply — hand the RUST section of the root .env to Cargo. require_env and the test
 # settings call it, because ctl dev, ctl test and ctl gate start the Cargo commands ctl runs.

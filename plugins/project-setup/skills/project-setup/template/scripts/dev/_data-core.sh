@@ -33,9 +33,9 @@ data_core_unpublished() {
 
 # migrate_data_core — the schema step: `ctl db migrate up`, SQLx and then the other engines'
 # initializers. It runs on every `ctl dev`, because a running core can still lack this checkout's
-# newest migration and the apps must not start on an older schema. The step builds the shared
+# newest migration and the apps must not start on an older schema. The step downloads the published
 # migration image only when it is missing, and mounts this checkout's SQL into it, so a new migration
-# needs no rebuild.
+# needs no build.
 # Empty SCHEMA_SVCS = no schema step.
 migrate_data_core() {
   (( ${#SCHEMA_SVCS[@]} )) || return 0

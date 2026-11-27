@@ -4,8 +4,8 @@
 # IMAGE_KEEP stay in _lib.sh with the others.
 
 # ── image tag ──
-# TAG names every app image ctl builds and starts (image: ${REGISTRY}/<app>:${TAG}); the shared
-# migration image is named from its Dockerfile instead (below). require_env runs
+# TAG names every app image ctl builds and starts (image: ${REGISTRY}/<app>:${TAG}); the migration
+# image is a published one, named by digest in docker/compose.base.yaml. require_env runs
 # image_tag_resolve, which turns the setting into that name and exports it. Compose takes the
 # shell's value over the --env-file's, so every compose call of the run uses the same tag.
 #   dev     local builds: one name, which each build replaces (a worktree slot gets dev-slot-<n>)
@@ -50,59 +50,23 @@ image_tag_label() {
   else printf '%s' "${TAG:-not set}"; fi
 }
 
-# ── the shared migration image ──
-# The migration image holds only the sqlx program, and each run mounts the checkout's migration files.
-# So one image serves every project and worktree on the machine whose Dockerfile is the same, and its
-# name comes from that file, not from REGISTRY or TAG: sqlx-migrate:<SQLX_VERSION>-<first 12 hex digits
-# of the file's SHA-256>. The build reads nothing but the Dockerfile (its .dockerignore excludes the
-# rest), so an image with the name is that file's build. A changed Dockerfile names a new image instead
-# of replacing the one other projects run.
-#   MIGRATE_IMAGE  the name; compose's migrate service runs it
-#   MIGRATE_USER   the user it runs as: the caller's own uid:gid, so it reads every file the caller can,
-#                  whatever the umask; 65532:65532 when ctl runs as root, so the container never does
-# Sourcing this file sets both, so every compose call has them; require_env and ctl check run it again to
-# name a fault. A checkout without the Dockerfile, or whose Dockerfile declares no ARG SQLX_VERSION (a
-# project that kept Flyway, or its own runner), has no shared image: its compose file names its own. An
-# ARG SQLX_VERSION line that holds no version is an error, never a guess.
-MIGRATE_DOCKERFILE=apps/database/postgres/Dockerfile
+# ── the migration container ──
+# compose's migrate service runs the published SQLx image, which holds only the sqlx program, named by
+# its digest in docker/compose.base.yaml. Each run mounts this checkout's migrations read-only, so a new
+# migration needs no build, and one download serves every project on the machine.
+#   MIGRATE_USER  the user the container runs as: the caller's own uid:gid, so it reads every migration
+#                 the caller can, whatever the umask; 65532:65532 when ctl runs as root, so the container
+#                 never does. Sourcing this file sets it, so every compose call has it; without it,
+#                 compose stops on the migrate service and names ctl check.
 MIGRATE_FILES=apps/database/postgres/migrations
 MIGRATE_SERVICE=migrate
-migrate_image_resolve() {
-  unset MIGRATE_IMAGE MIGRATE_USER
-  local file="$CTL_ROOT/$MIGRATE_DOCKERFILE" line version hash uid
-  [[ -f $file ]] || return 0
-  line=$(grep -m 1 '^ARG SQLX_VERSION=' "$file") || return 0
-  version=${line#ARG SQLX_VERSION=}
-  [[ $version =~ ^[0-9][0-9A-Za-z.-]{0,63}$ ]] || {
-    err "$MIGRATE_DOCKERFILE: ARG SQLX_VERSION=$version is not a version, and it names the shared migration image; write the sqlx-cli version, such as 0.9.1"
-    return 1; }
-  hash=$(sha256sum < "$file") || { err "sha256sum cannot read $MIGRATE_DOCKERFILE, which names the shared migration image"; return 1; }
-  uid=$(id -u) || { err "id cannot tell which user runs ctl, so the migration container has no user"; return 1; }
-  export MIGRATE_IMAGE="sqlx-migrate:$version-${hash:0:12}"
-  if (( uid == 0 )); then export MIGRATE_USER=65532:65532; else export MIGRATE_USER="$uid:$(id -g)"; fi
+migrate_user_resolve() {
+  unset MIGRATE_USER
+  local uid gid
+  { uid=$(id -u) && gid=$(id -g); } || { err "id cannot tell which user runs ctl, so the migration container has no user"; return 1; }
+  if (( uid == 0 )); then export MIGRATE_USER=65532:65532; else export MIGRATE_USER="$uid:$gid"; fi
 }
-migrate_image_resolve 2>/dev/null || true
-
-# migrate_image_ensure — build the shared migration image when no image on the machine has its name, and
-# leave it alone when one does: the name is its build's fingerprint, and a rebuild would only give the
-# shared name a new image ID under every project. So compose never builds it (its service has no build:),
-# and a build argument cannot reach it. To rebuild on purpose, remove it: docker image rm <name>.
-migrate_image_ensure() {
-  [[ -n ${MIGRATE_IMAGE-} ]] || return 0
-  docker image inspect "$MIGRATE_IMAGE" >/dev/null 2>&1 && return 0
-  step "building the shared migration image $MIGRATE_IMAGE, once per machine, from $MIGRATE_DOCKERFILE" >&2
-  BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build --label ctl.shared=true -t "$MIGRATE_IMAGE" \
-    "$CTL_ROOT/${MIGRATE_DOCKERFILE%/*}" >&2 || { err "the shared migration image $MIGRATE_IMAGE did not build"; return 1; }
-}
-
-# migrate_image_needed <compose model JSON> <service…> — 0 when one of the services runs the shared image.
-migrate_image_needed() {
-  [[ -n ${MIGRATE_IMAGE-} ]] || return 1
-  local model="$1"; shift
-  jq -e --arg image "$MIGRATE_IMAGE" --args \
-    '[.services | to_entries[] | select(.key as $k | $ARGS.positional | index($k)) | .value.image] | index($image) != null' \
-    "$@" <<< "$model" >/dev/null
-}
+migrate_user_resolve 2>/dev/null || true
 
 # ── deploys: the rollback guard and image retention ──
 # A deploy is a ctl up with TAG=auto or a pinned tag. dev, dev-<name> (a slot's dev-slot-<n>), none and
@@ -206,8 +170,8 @@ deploy_record() {
 # by creation time, of each image ctl builds (the image: of every service with build:), and remove the
 # rest. The tag the deploy runs and every tag a container uses, running or stopped, stay. A local tag
 # (image_tag_local) is neither counted nor removed, because it belongs to the local loop. A repository
-# no built service names is never listed, so the shared migration image, which compose does not build
-# and other projects run, never is. Retention never fails the deploy: a docker error is a warning.
+# no built service names is never listed, so the published migration image, which compose does not
+# build and other projects run, never is. Retention never fails the deploy: a docker error is a warning.
 image_retain() {
   local model="$1" image repo listing ref used n
   local -a images=() refs=() newest=() removed=()

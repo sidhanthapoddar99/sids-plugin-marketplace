@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "template"
+PUBLISHED_DOCKERFILE = Path(__file__).resolve().parents[4] / "images/psg-sqlx-migrate/Dockerfile"
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def compose_root(tmp_path: Path) -> Path:
     if version.returncode:
         pytest.skip("Docker Compose unavailable")
     shutil.copytree(TEMPLATE / "docker", tmp_path / "docker")
-    shutil.copytree(TEMPLATE / "apps/database/postgres", tmp_path / "apps/database/postgres")   # names the migration image
+    shutil.copytree(TEMPLATE / "apps/database/postgres", tmp_path / "apps/database/postgres")   # the migrations migrate mounts
     shutil.copy(TEMPLATE / ".env.template", tmp_path / ".env")
     with (tmp_path / ".env").open("a") as handle:
         handle.write("UNDECLARED_SECRET=synthetic-private-sentinel\n")
@@ -92,8 +93,8 @@ def test_ctl_and_raw_compose_mount_the_same_storage(compose_root: Path, base: st
     overrides = {"BASE_DIR": shell} if shell else {}
     model = render(compose_root, "base", **overrides)
     through_ctl = model["services"]["postgres"]["volumes"][0]["source"]
-    # Compose cannot name the shared migration image itself: ctl derives it from the Dockerfile.
-    image = {"MIGRATE_IMAGE": model["services"]["migrate"]["image"], "MIGRATE_USER": model["services"]["migrate"]["user"]}
+    # Compose cannot tell who runs it: ctl sets MIGRATE_USER, the user the migration container runs as.
+    image = {"MIGRATE_USER": model["services"]["migrate"]["user"]}
     raw = subprocess.run(
         ["docker", "compose", "--project-directory", str(compose_root), "--env-file", str(env_file),
          "-f", "docker/compose.base.yaml", "config", "--format", "json"],
@@ -107,13 +108,15 @@ def test_ctl_and_raw_compose_mount_the_same_storage(compose_root: Path, base: st
 
 
 
-def test_the_migration_image_is_shared_and_mounts_the_checkouts_migrations(compose_root: Path) -> None:
-    """One image per Dockerfile on the machine, outside REGISTRY and TAG; the SQL comes from the checkout."""
+def test_the_migration_image_is_the_published_one_and_mounts_the_checkouts_migrations(compose_root: Path) -> None:
+    """The published image, pinned by digest, outside REGISTRY and TAG; the SQL comes from the checkout."""
     migrate = render(compose_root, "base")["services"]["migrate"]
-    assert re.fullmatch(r"sqlx-migrate:\d+\.\d+\.\d+-[0-9a-f]{12}", migrate["image"]), migrate["image"]
-    assert "ghcr.io/example" not in migrate["image"] and ":test" not in migrate["image"]
-    assert "build" not in migrate   # ctl builds it once, never compose, so no build re-points the shared name
-    assert migrate["pull_policy"] == "never"
+    match = re.fullmatch(r"ghcr\.io/sidhanthapoddar99/psg-sqlx-migrate:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", migrate["image"])
+    assert match, migrate["image"]
+    # the tag is the version the image's Dockerfile builds, so a new publish and the pin move together
+    assert f"\nARG SQLX_VERSION={match.group(1)}\n" in PUBLISHED_DOCKERFILE.read_text()
+    assert "build" not in migrate                                  # downloaded, never built here
+    assert migrate.get("pull_policy", "missing") == "missing"      # a missing image downloads once
     uid = os.getuid()
     assert migrate["user"] == ("65532:65532" if uid == 0 else f"{uid}:{os.getgid()}")
     [mount] = migrate["volumes"]
@@ -123,14 +126,14 @@ def test_the_migration_image_is_shared_and_mounts_the_checkouts_migrations(compo
     assert mount["bind"]["create_host_path"] is False   # a missing folder fails, never migrates nothing
 
 
-def test_raw_compose_cannot_guess_the_migration_image(compose_root: Path) -> None:
+def test_raw_compose_cannot_guess_the_migration_user(compose_root: Path) -> None:
     raw = subprocess.run(
         ["docker", "compose", "--project-directory", str(compose_root), "--env-file", str(compose_root / ".env"),
          "-f", "docker/compose.base.yaml", "config", "--format", "json"],
         cwd=compose_root, env=render_env(compose_root), capture_output=True, text=True, check=False,
     )
     assert raw.returncode != 0
-    assert "ctl names it from ARG SQLX_VERSION" in raw.stderr
+    assert "ctl sets it to the user running ctl" in raw.stderr
 
 def test_compose_rejects_blank_storage_before_invoking_docker(tmp_path: Path) -> None:
     marker = tmp_path / "docker-invoked"
