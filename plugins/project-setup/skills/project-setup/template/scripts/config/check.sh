@@ -133,7 +133,7 @@ for declarations in scripts/config/generated-credentials.conf scripts/config/req
   done < "$declarations"
 done
 if [[ -f .env.template ]]; then
-  while IFS='=' read -r key value || [[ -n $key ]]; do
+  while read_env_line key value; do
     [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
     [[ $key =~ _(PASSWORD|KEY|SECRET)(_|$) || -v declared_secrets["$key"] ]] || continue
     value="${value%$'\r'}"; value="${value%%[[:space:]]#*}"; value="${value%"${value##*[![:space:]]}"}"
@@ -426,7 +426,7 @@ check_storage_paths() {
     # the user who runs ctl must be able to write each. A subshell resolves them, so the values above stay
     # as written. The folders a bind mount uses below DATA_DIR belong to their containers and are not read.
     if dirs=$(resolve_storage_dirs 2>&1 && printf '%s\n' "DATA_DIR=$DATA_DIR" "LOGS_DIR=$LOGS_DIR" "BACKUP_DIR=$BACKUP_DIR"); then
-      while IFS='=' read -r key value; do
+      while read_env_line key value; do
         problem=$(storage_dir_writable "$value") || fail ".env: $key — $problem"
       done <<< "$dirs"
       owned=", and $(id -un) can write each"

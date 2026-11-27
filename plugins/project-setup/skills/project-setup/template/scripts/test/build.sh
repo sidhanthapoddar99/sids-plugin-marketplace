@@ -30,7 +30,7 @@ CUSTOM_LABEL="custom…"
 # [ADAPT] buildable targets — one record per target:  name|build-cmd|artifact-path|serve|serve-cmd
 #   build-cmd      what produces the artifact (run from repo root)
 #   artifact-path  the directory that gets snapshotted
-#   serve ∈ static   built SPA/site  → served with `bunx serve -s` (SPA fallback)
+#   serve ∈ static   built SPA/site  → served by scripts/test/serve-static.ts (SPA fallback)
 #           process  artifact runs as a process → serve-cmd runs INSIDE the snapshot;
 #                    {port} is replaced with the chosen port (port goes to the process,
 #                    not a static server)
@@ -232,7 +232,7 @@ build_start() {
 
     # ── plan (target-aware serve line from .build-meta — no guessing) ──
     case "$serve" in
-      static)  serve_disp="bunx serve -s . -l $port" ;;
+      static)  serve_disp="bun $(printf '%q' "$CTL_ROOT/scripts/test/serve-static.ts") $port" ;;
       process) serve_disp="$(meta_field "$folder" serve_cmd)"; serve_disp="${serve_disp//\{port\}/$port}"
                [[ -n $serve_disp ]] || die "snapshot says serve: process but has no serve_cmd in .build-meta" ;;
       *)       die "unknown serve strategy '$serve' in $BUILDS_DIR/$folder/.build-meta" ;;
@@ -287,7 +287,7 @@ build_start() {
   # tools per serve strategy (process: only bare command names are checkable)
   local run_cmd first
   case "$serve" in
-    static)  require_tools bunx; run_cmd="bunx serve -s . -l $port" ;;
+    static)  require_tools bun; run_cmd="$serve_disp" ;;
     process) run_cmd="$serve_disp"; first="${run_cmd%% *}"
              [[ $first == ./* || $first == /* || $first == *=* ]] || require_tools "$first" ;;
   esac

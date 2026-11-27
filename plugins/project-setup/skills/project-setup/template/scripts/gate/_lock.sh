@@ -36,7 +36,7 @@ GATE_LOCK_FILE="${GATE_LOCK_FILE:-$_gl_dir/ctl-gate-$EUID.lock}"
 
 _gl_say()   { printf '%s\n' "$*" >&2; }
 _gl_get()   { local key value; [[ -f $GATE_LOCK_FILE ]] || return 0
-              while IFS='=' read -r key value; do [[ $key == "$1" ]] && { printf '%s\n' "$value"; return 0; }; done < "$GATE_LOCK_FILE"; return 0; }
+              while read_env_line key value; do [[ $key == "$1" ]] && { printf '%s\n' "$value"; return 0; }; done < "$GATE_LOCK_FILE"; return 0; }
 _gl_clock() { date -d "@${1:-0}" +%H:%M 2>/dev/null || echo "?"; }
 # _gl_write <text> — rewrite the holder lines in place. Never replace the file (mv, rm, sed -i): a
 # waiter blocks on this inode, and a new file would let a second run in beside this one.

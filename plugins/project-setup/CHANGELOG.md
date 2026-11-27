@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.1
+
+Four `ctl` fixes in the template, found in a downstream project's full scan:
+
+- **A value keeps every `=`.** `IFS='=' read -r k v` drops one trailing `=` from the value, so `KEY=dGVzdA=` loaded as `dGVzdA` and a base64 secret lost its padding. A new `read_env_line` in `_lib.sh` splits at the first `=`, and every `KEY=value` loop uses it: the env loader, credential generation, `ctl check`, the dev env check and the gate lock. `template-core.sha256` is regenerated.
+- **`ctl stop` waits each container's own grace.** It ran `docker stop --time 10`, so it killed the template's own API (`stop_grace_period: 35s`) and engines (`30s`) mid-shutdown. `docker stop` now runs without `--time`, so each container waits the grace its compose service sets. Host processes keep `PROCESS_STOP_TIMEOUT`.
+- **`ctl build start` serves a static build with no download.** It ran `bunx serve`, an unpinned package fetched from npm on every start. A new `scripts/test/serve-static.ts` serves the snapshot with Bun alone, on 127.0.0.1, with the same fallback to `index.html`, and refuses a path outside the snapshot.
+- **`ctl clean` stops on a missing cargo.** It ran `cargo clean 2>/dev/null`, so with no cargo it stopped halfway with no message. It now checks for cargo before it removes anything, names the install step, and shows a failing `cargo clean`.
+
 ## 0.28.0
 
 - **Desktop apps, GPUI by default.**

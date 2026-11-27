@@ -34,7 +34,7 @@ One module per backend owns settings: `config.py`, `config.rs`, `config.go` or `
 3. Replace `${VAR}` from the environment. Fail on an unset reference. Apply nested environment overrides last so process values win.
 4. Validate into one typed settings object.
 
-The root loader accepts unquoted `KEY=value` lines only. It tolerates CRLF and trailing whitespace comments. Quotes stay literal; multi-line values and shell commands are unsupported. Do not source the file, because sourcing executes text and overrides existing values.
+The root loader accepts unquoted `KEY=value` lines only. It splits a line at its first `=` and keeps every `=` after it, so a base64 value keeps its padding. It tolerates CRLF and trailing whitespace comments. Quotes stay literal; multi-line values and shell commands are unsupported. Do not source the file, because sourcing executes text and overrides existing values.
 
 ## How a frontend reads a value
 

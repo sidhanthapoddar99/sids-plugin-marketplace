@@ -30,7 +30,7 @@ generate_local_credentials() {
     [[ ! -v generators["$key"] ]] || { err "duplicate credential declaration: $key"; return 1; }
     generators["$key"]=$generator
   done < "$declarations"
-  while IFS='=' read -r key value || [[ -n $key ]]; do
+  while read_env_line key value; do
     [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
     [[ -v generators["$key"] && ! -v $key ]] || continue
     grep -q "^${key}=" .env.template || continue

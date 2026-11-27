@@ -65,11 +65,17 @@ project_containers() {
   done <<< "$listing"
 }
 
-# stop_container_ids <id…> — docker stop each, then prove it is no longer running.
+# stop_container_ids <id…> — docker stop each, then prove it is no longer running. Each container gets
+# its own grace: compose writes a service's stop_grace_period into the container as StopTimeout, and
+# docker stop with no --time waits that long before it kills. A fixed --time shorter than the grace
+# would kill a backend mid-drain and leave a database to recover from a crash on its next start.
 stop_container_ids() {
-  local identifier state failed=0
+  local identifier state grace failed=0
   for identifier in "$@"; do
-    timeout --kill-after=2 20 docker stop --time 10 "$identifier" >/dev/null || failed=1
+    grace=$(timeout --kill-after=2 10 docker inspect \
+      --format '{{if .Config.StopTimeout}}{{.Config.StopTimeout}}{{else}}10{{end}}' "$identifier") || { failed=1; continue; }
+    [[ $grace =~ ^[0-9]+$ ]] || grace=10
+    timeout --kill-after=2 $((grace + 10)) docker stop "$identifier" >/dev/null || failed=1
     state=$(timeout --kill-after=2 10 docker inspect \
       --format '{{.State.Running}} {{.State.Restarting}} {{.State.Paused}}' "$identifier") || { failed=1; continue; }
     [[ $state == 'false false false' ]] || failed=1

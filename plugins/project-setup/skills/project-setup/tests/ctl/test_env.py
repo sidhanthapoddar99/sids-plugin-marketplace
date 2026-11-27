@@ -143,6 +143,14 @@ def test_crlf_comments_and_literal_quotes(tmp_path: Path) -> None:
     assert values == {"DEBUG": "0", "LABEL": '"literal"'}
 
 
+def test_a_value_keeps_every_equals_sign(tmp_path: Path) -> None:
+    # base64 padding: `IFS='=' read` would drop the last `=` of a value that ends in exactly one
+    body = "PAD1=dGVzdA=\nPAD2=dGVzdDE==\nPAIR=a=b\nEQ==\nBARE\nLAST=x="
+    result, values = load_env(tmp_path, {".env": body}, ["PAD1", "PAD2", "PAIR", "EQ", "BARE", "LAST"])
+    assert result.returncode == 0, result.stderr
+    assert values == {"PAD1": "dGVzdA=", "PAD2": "dGVzdDE==", "PAIR": "a=b", "EQ": "=", "BARE": "", "LAST": "x="}
+
+
 def test_compose_uses_one_explicit_root_env_file(tmp_path: Path) -> None:
     from test_stack import run_lib
 

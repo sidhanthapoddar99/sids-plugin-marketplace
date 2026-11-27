@@ -276,6 +276,20 @@ check_modifier_env() {
 }
 
 # ── guards ──
+# read_env_line <key var> <value var> — read one line from stdin and split it at its first `=`, for a
+# loop over KEY=value lines: `while read_env_line k v; do …; done < file`. A line with no `=` is a key
+# with an empty value, and a last line with no newline is still read. Every such loop uses it, because
+# `IFS='=' read -r k v` drops one trailing `=` from the value, so K=dGVzdA= would load as dGVzdA and
+# a base64 secret would lose its padding.
+read_env_line() {
+  local -n _rel_key=$1 _rel_value=$2
+  local _rel_line
+  IFS= read -r _rel_line || [[ -n $_rel_line ]] || return 1
+  _rel_key=${_rel_line%%=*} _rel_value=
+  if [[ $_rel_line == *=* ]]; then _rel_value=${_rel_line#*=}; fi
+  return 0
+}
+
 # load_env_file [file] — export KEY=value pairs from an env file WITHOUT clobbering variables
 # already set in the real environment (skip-if-set). `set -a; source .env` would override
 # inline runs (`API_PORT=8085 ctl dev`), CI-injected secrets, and secret-store injection.
@@ -285,7 +299,7 @@ check_modifier_env() {
 load_env_file() {
   local f="$1" k v
   [[ -f $f ]] || return 0
-  while IFS='=' read -r k v || [[ -n $k ]]; do      # `|| [[ -n $k ]]`: keep a last line with no newline
+  while read_env_line k v; do
     [[ $k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue  # skip blanks, comments, malformed keys
     v="${v%$'\r'}"; v="${v%%[[:space:]]#*}"           # tolerate CRLF; strip a trailing " # comment"
     v="${v%"${v##*[![:space:]]}"}"

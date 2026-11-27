@@ -61,11 +61,14 @@ if args[0] == "ps":
     print("a1 api running\\na2 dev-proxy exited\\nd1 postgres running")
     sys.exit(1 if mode == "list" else 0)
 if args[0] == "stop":
-    assert args[1:3] == ["--time", "10"]
+    assert len(args) == 2, "docker stop takes no --time: each container waits its own stop_grace_period"
     for marker in root.glob("*.child"):
         stat = Path("/proc/" + marker.read_text() + "/stat")
         assert not stat.exists() or stat.read_text().rsplit(") ", 1)[1][0] == "Z"
     sys.exit(1 if mode == "stop" or mode == args[-1] else 0)
+if args[0] == "inspect" and "StopTimeout" in args[2]:
+    print(os.environ.get("DOCKER_STOP_TIMEOUT", "10"))
+    sys.exit(0)
 if args[0] == "inspect":
     print("true false false" if mode == "running" else "false false false")
     sys.exit(1 if mode == "inspect" else 0)
@@ -177,6 +180,18 @@ def test_docker_failures_do_not_prevent_host_cleanup(project, failure):
     if failure in {"stop", "inspect", "running"}:
         calls = [json.loads(line) for line in (root / "docker.calls").read_text().splitlines()]
         assert not any(call[0] == "stop" and call[-1] == "d1" for call in calls)
+
+
+@pytest.mark.parametrize("grace", ["35", "not-a-number"])
+def test_each_container_stops_on_its_own_grace(project, grace):
+    root, logs, env, start, stop = project
+    result = subprocess.run(["bash", str(root / "ctl"), "stop"], env={**env, "DOCKER_STOP_TIMEOUT": grace},
+                            cwd=root, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    calls = [json.loads(line) for line in (root / "docker.calls").read_text().splitlines()]
+    asked = [call[-1] for call in calls if call[0] == "inspect" and "StopTimeout" in call[2]]
+    stopped = [call for call in calls if call[0] == "stop"]
+    assert asked == ["a1", "a2", "d1"] and [call[1:] for call in stopped] == [["a1"], ["a2"], ["d1"]]
 
 
 def test_missing_docker_after_host_cleanup(project):

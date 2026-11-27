@@ -20,7 +20,7 @@ validate_dev_env() {
   source "$CTL_ROOT/scripts/config/_credentials.sh"
   validate_setup_credentials "$CTL_ROOT/scripts/config/generated-credentials.conf" \
     "$CTL_ROOT/scripts/config/required-credentials.conf" || die "configure required credentials before starting development"
-  while IFS='=' read -r key default || [[ -n $key ]]; do
+  while read_env_line key default; do
     [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
     default=${default%$'\r'}; default=${default%%[[:space:]]#*}
     default=${default%"${default##*[![:space:]]}"}
