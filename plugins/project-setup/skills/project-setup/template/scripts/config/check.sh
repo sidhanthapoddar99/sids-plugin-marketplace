@@ -48,6 +48,10 @@ Rules
             deleted, in commits or in the working tree, except V<n>__<name>.sql renamed to
             <n>_<name>.sql with the same bytes · a file the default branch does not have sorts
             after every file it has
+  releases  each .github/workflows/release-*.yml names, in its env, a PART that VERSION_PARTS knows
+            and a RELEASE kind (npm crate pypi image files), with no <placeholder> left in its env ·
+            every action in .github/workflows/ is pinned to a full commit, because a tag can be moved
+            to other code
   compose   no ports: in any config (docker/compose.<name>.yaml) — only a modifier publishes ·
             no ../ in any docker/compose.*.yaml ·
             every \${NAME} inside the root .env file names a set key, no cycle (the values ctl hands
@@ -329,6 +333,20 @@ else
   if (( compared )); then pass "every migration is named and numbered once · none on $default changed · new ones sort last"
   else pass "every migration is named and numbered once"; fi
 fi
+
+step "releases"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../release/_workflows.sh"
+mapfile -t release_files < <(release_workflows)
+for f in "${release_files[@]}"; do
+  part=$(workflow_env "$f" PART) kind=$(workflow_env "$f" RELEASE)
+  if [[ " $RELEASE_KINDS " != *" $kind "* ]]; then fail "$f: RELEASE is '${kind}', not one of: $RELEASE_KINDS"; continue; fi
+  left=$(awk '/^env:[[:space:]]*$/{f=1;next} /^[^[:space:]#]/{f=0} f' "$f" | sed 's/[[:space:]]#.*//' | grep -oE '^  [A-Z_]+: .*<[^>]*>' | sed -E 's/^  ([A-Z_]+):.*/\1/' | join_sp || true)
+  [[ -z $left ]] || { fail "$f: fill the [ADAPT] values of $left"; continue; }
+  out=$(bash scripts/release/versions.sh --current "$part" 2>&1) || fail "$f: PART $part — ${out##*✗ }"
+done
+unpinned=$(grep -nHE '^[[:space:]-]*uses:[[:space:]]*[^.[:space:]][^@[:space:]]*@' .github/workflows/*.y*ml 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+[[ -z $unpinned ]] || fail "actions not pinned to a full commit: $(cut -d: -f1,2 <<<"$unpinned" | join_sp)"
+pass "${#release_files[@]} release workflow(s), each naming a known part · every action pinned to a commit"
 
 step "compose files"
 # a config never publishes a port: lists only union across files, so exposure can only be added, by a modifier

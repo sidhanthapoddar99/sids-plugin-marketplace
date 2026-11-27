@@ -21,7 +21,7 @@
 # --current prints the part's version as the checkout holds it, and --tag the name of its release tag:
 # v<x.y.z> when VERSION_PARTS holds one part, <part>/v<x.y.z> when it holds several, and <prefix><x.y.z>
 # for a tag: part. They write nothing. The release workflows call them, so a workflow and ctl merge read
-# a version in one way (references/17_github.md).
+# a version in one way (the project-release skill).
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 

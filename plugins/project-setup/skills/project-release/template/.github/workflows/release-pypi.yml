@@ -1,7 +1,8 @@
 # release-pypi — publish one part to PyPI, by trusted publishing: PyPI trusts this workflow, so no
-# token is stored anywhere, and each file gets a signed attestation. Copy it to
-# .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, add the trusted
-# publisher on pypi.org, and record it in AGENTS.md (project-setup references/17_github.md § PyPI).
+# token is stored anywhere, and each file gets a signed attestation. Copy it with the
+# project-release skill's scripts/add.sh on the user's word, fill the [ADAPT] values, add the
+# trusted publisher on pypi.org, and record it in AGENTS.md (project-release
+# references/03_packages.md § PyPI).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
 # as ctl merge set it. A version PyPI already has is never uploaded again, so a rerun is safe; then the
@@ -28,6 +29,7 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
   PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+  RELEASE: pypi                     # what this file publishes; ctl release status and ctl check read it
   DIR: apps/packages/<name>             # [ADAPT] the folder that holds the project's pyproject.toml
   PROJECT: <project>                    # [ADAPT] the name on PyPI, as [project] name says
 

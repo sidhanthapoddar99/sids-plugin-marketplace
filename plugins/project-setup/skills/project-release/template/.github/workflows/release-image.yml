@@ -1,7 +1,7 @@
 # release-image — publish one part as a container image for other people to run, such as a tool
-# image, on both amd64 and arm64. The project's own deploy still builds from source (10_production.md).
-# Copy it to .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, and
-# record it in AGENTS.md (project-setup references/17_github.md § Container images).
+# image, on both amd64 and arm64. The project's own deploy still builds from source
+# (10_production.md). Copy it with the project-release skill's scripts/add.sh on the user's word,
+# fill the [ADAPT] values, and record it in AGENTS.md (project-release references/05_images.md).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
 # as ctl merge set it. A version already in the registry is never built again; the run only moves the
@@ -31,6 +31,7 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
   PART: <part>                                 # [ADAPT] the part's name in VERSION_PARTS
+  RELEASE: image                    # what this file publishes; ctl release status and ctl check read it
   IMAGE: ghcr.io/<owner>/<image>               # [ADAPT] lowercase, as ghcr.io requires
   CONTEXT: apps/<app>                          # [ADAPT] the build context
   DOCKERFILE: apps/<app>/Dockerfile            # [ADAPT]

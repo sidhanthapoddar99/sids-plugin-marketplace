@@ -19,6 +19,7 @@
 #                  gate clones|fuzz|perf run BY NAME — not in the ladder
 #   Configuration  setup [env] · check · status
 #   Worktrees      worktree create|list|remove|trim (named worktrees on a pool of warm slots in .worktrees/)
+#   Releases       merge · release status (what the release workflows on GitHub would publish)
 #
 # COMPOSE MODEL. Five things you touch: a CONFIG docker/compose.<name>.yaml (one stack shape; base
 # is the whole stack and the default), MODIFIERS docker/compose.m.<name>.yaml
@@ -102,6 +103,8 @@ ctl_help() {
   row "worktree list"                   "each slot: branch or free · clean or dirty · merged · builds · last use"
   row "worktree remove <name>"          "free the slot of a clean, merged branch; keep the branch and the builds"
   row "worktree trim [--days N] [--dry-run]" "delete Cargo outputs no build used for N days, in every slot"
+  printf '\n%sReleases%s (published by the release workflows on GitHub after the CI gate passes)\n' "$C_B" "$C_RESET"
+  row "release status"                  "each released part: its version here, its tag, whether the registry and GitHub have it"
   printf '\n%sup configs%s    %s\n' "$C_DIM" "$C_RESET" "$(list_configs | join_sp | or_none)"
   printf '%sup modifiers%s  %s\n' "$C_DIM" "$C_RESET" "$(list_modifiers | sed 's/^/+/' | join_sp | or_none)"
   printf '%sup presets%s    %s\n' "$C_DIM" "$C_RESET" "$(list_presets | join_sp | or_none)"
@@ -185,6 +188,14 @@ case "$cmd" in
   # ── worktrees ────────────────────────────────────────────
   merge)    run release/merge "$@" ;;
   worktree) run worktree/worktree "$@" ;;
+  # ── releases ─────────────────────────────────────────────
+  release)  sub="${1:-}"
+            case "$sub" in
+              status) shift; run release/status "$@" ;;
+              ""|-h|--help) print_help release "what the release workflows on GitHub publish" 'release status [-h]' \
+                $'Subcommands\n  status   each released part: its version here, its tag, and whether the registry and GitHub have it\n\nPublishing runs on GitHub, never here: a release workflow publishes a new version after the CI gate passes.' ;;
+              *) err "unknown release subcommand: $sub"; say "run ${C_B}ctl release --help${C_RESET}"; exit 1 ;;
+            esac ;;
   # ── meta ─────────────────────────────────────────────────
   help|-h|--help) ctl_help | help_wrap ;;
   *)        err "unknown command: $cmd"; say "run ${C_B}ctl --help${C_RESET} for the command list"; exit 1 ;;

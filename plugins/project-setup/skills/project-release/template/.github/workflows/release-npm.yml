@@ -1,12 +1,15 @@
-# release-crate — publish one part to crates.io, by trusted publishing: crates.io trusts this workflow
-# and gives it a token that lives 30 minutes, so no token is stored anywhere. Copy it to
-# .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, do the one-time
-# setup on crates.io, and record it in AGENTS.md (project-setup references/17_github.md § crates.io).
+# release-npm — publish one part to npm, by trusted publishing: npm trusts this workflow, so no
+# token is stored anywhere. Copy it with the project-release skill's scripts/add.sh on the user's
+# word, fill the [ADAPT] values, do the one-time setup on npmjs.com, and record it in AGENTS.md
+# (project-release references/03_packages.md § npm).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as ctl merge set it. A version crates.io already has is never published again, so a rerun is safe;
-# then the run only makes sure the tag and the GitHub Release exist.
-name: release-crate
+# as ctl merge set it. A version the registry already has is never published again, so a rerun is
+# safe; then the run only makes sure the tag and the GitHub Release exist.
+#
+# npmjs.com packages here are public. A private package goes to GitHub Packages: set NPM_REGISTRY to
+# https://npm.pkg.github.com; the package must be scoped to the repository's owner (@owner/name).
+name: release-npm
 
 on:
   workflow_run:
@@ -28,8 +31,9 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
   PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
-  CRATE: <crate>                        # [ADAPT] the crate's name, as cargo publish -p takes it
-  DIR: apps/<app>                       # [ADAPT] the folder of the crate, or of its Cargo workspace
+  RELEASE: npm                      # what this file publishes; ctl release status and ctl check read it
+  DIR: apps/packages/<name>             # [ADAPT] the folder that holds the package's package.json
+  NPM_REGISTRY: https://registry.npmjs.org   # [ADAPT] or https://npm.pkg.github.com
 
 jobs:
   plan:
@@ -40,10 +44,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read           # the release check on GitHub Packages
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       version: ${{ steps.plan.outputs.version }}
       state: ${{ steps.plan.outputs.state }}
+      name: ${{ steps.plan.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,27 +61,32 @@ jobs:
           install: false
           cache: false
       - id: plan
+        env:
+          NPM_TOKEN: ${{ github.token }}      # read access for GitHub Packages; npmjs.com ignores a public read
         run: |
           sha=$(git rev-parse HEAD)
           version=$(bash scripts/release/versions.sh --current "$PART")
-          # The crate must be this part, before the registry is asked about it.
-          got=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg c "$CRATE" '.packages[] | select(.name == $c) | .version') \
-            || { echo "::error::no crate $CRATE under $DIR"; exit 1; }
-          [[ $got == "$version" ]] || { echo "::error::the crate $CRATE is $got, but $PART is $version; CRATE names another part's crate"; exit 1; }
-          state=$(bash scripts/release/published.sh crate "$CRATE" "$version")
+          name=$(jq -er .name "$DIR/package.json")
+          manifest=$(jq -er .version "$DIR/package.json")
+          [[ $manifest == "$version" ]] || { echo "::error::$DIR/package.json says $manifest, but $PART is $version; DIR names another part's package"; exit 1; }
+          [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
+          state=$(bash scripts/release/published.sh npm "$name" "$version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          NAME=$name
           printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
-          echo "$CRATE $version is $state"
+          echo "$NAME $version is $state"
 
   publish:
     needs: plan
     if: needs.plan.outputs.state == 'new'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # [ADAPT] environment: release — on a public repository, or on Pro or Team, to make a person approve
-    # each publish; name the same environment in the trusted-publisher setting on crates.io.
+    # [ADAPT] environment: npm — on a public repository, or on Pro or Team, to make a person approve
+    # each publish; name the same environment in the trusted-publisher setting on npmjs.com.
     permissions:
       contents: read
-      id-token: write
+      id-token: write          # trusted publishing on npmjs.com
+      packages: write          # publishing to GitHub Packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,14 +94,32 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: rust
-      - id: auth
-        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+          install_args: bun
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: <version>   # [ADAPT] Node 24 or later: its npm is 11.5.1 or later, which trusted publishing needs
+      - name: Build the package
+        working-directory: ${{ env.DIR }}
+        run: |
+          bun install --frozen-lockfile
+          bun run build              # [ADAPT] the package's build script; remove it for a package with none
       - name: Publish
         working-directory: ${{ env.DIR }}
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: cargo publish --locked -p "$CRATE"
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          npm_version=$(npm --version)
+          if [[ $(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -1) != 11.5.1 ]]; then
+            echo "::error::npm $npm_version cannot publish by trusted publishing; set a Node whose npm is 11.5.1 or later"; exit 1
+          fi
+          if [[ $NPM_REGISTRY == https://npm.pkg.github.com ]]; then
+            printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+            NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --registry "$NPM_REGISTRY"
+          else
+            # No token: npm asks GitHub for this job's identity and npmjs.com checks it against the
+            # package's trusted publisher. A public repository's package also gets provenance.
+            npm publish --registry "$NPM_REGISTRY" --access public
+          fi
 
   release:
     needs: [plan, publish]

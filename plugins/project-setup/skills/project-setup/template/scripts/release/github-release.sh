@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release/github-release.sh — create a part's git tag and its GitHub Release, once. Every release
 # workflow ends with it after its publish step, so a tag exists only for a version that was published
-# (references/17_github.md § Versions, tags and releases).
+# (the project-release skill).
 #
 #   bash scripts/release/github-release.sh <part> [--changelog <file>] [--not-latest] [<file to attach>…]
 #

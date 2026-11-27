@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # release/published.sh — is this version already released? The release workflows ask it before they
 # build, so a version is published once, a rerun publishes nothing twice, and a version that already
-# exists is never overwritten (references/17_github.md § The release check).
+# exists is never overwritten (the project-release skill).
 #
 #   bash scripts/release/published.sh <kind> <name> <version>
 #

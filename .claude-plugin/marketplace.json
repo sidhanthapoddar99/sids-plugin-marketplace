@@ -13,7 +13,7 @@
     {
       "name": "project-setup",
       "source": "./plugins/project-setup",
-      "description": "Architectural decision-maker for repos, new and existing: repo layout, service boundaries, per-app stack and database choice, docker / compose, env and secrets, frontend structure, production settings. Ships 2 skills. project-setup has three modes reached from plain language: bootstrap a repo, audit a repo, answer a single \"where does this go\" question mid-task. project-testing owns tests, the gate ladder, test speed and the review passes. GitHub Actions files for a CI gate and trusted publishing to npm, crates.io, PyPI, ghcr.io or a GitHub Release ship with it. Composes with the sibling agent-ks and uvenv plugins.",
+      "description": "Architectural decision-maker for repos, new and existing: repo layout, service boundaries, per-app stack and database choice, docker / compose, env and secrets, frontend structure, production settings. Ships 3 skills. project-setup has three modes reached from plain language: bootstrap a repo, audit a repo, answer a single \"where does this go\" question mid-task. project-testing owns tests, the gate ladder, test speed and the review passes. project-release owns CI and publishing on GitHub: a CI gate workflow, trusted publishing to npm, crates.io, PyPI, ghcr.io or binaries on a GitHub Release, and a curl installer. Composes with the sibling agent-ks and uvenv plugins.",
       "license": "PolyForm-Noncommercial-1.0.0",
       "category": "project-architecture",
       "tags": [

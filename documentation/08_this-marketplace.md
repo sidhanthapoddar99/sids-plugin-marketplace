@@ -26,11 +26,15 @@ sids-plugin-marketplace/
 │   │   │   ├── project-setup/
 │   │   │   │   ├── SKILL.md
 │   │   │   │   ├── references/
-│   │   │   │   ├── github/         # GitHub Actions files a project copies on the user's word
 │   │   │   │   └── template/       # the floor every repo starts from
-│   │   │   └── project-testing/    # tests, the gate ladder and review passes; uses project-setup's template
+│   │   │   ├── project-testing/    # tests, the gate ladder and review passes; uses project-setup's template
+│   │   │   │   ├── SKILL.md
+│   │   │   │   └── references/
+│   │   │   └── project-release/    # CI and publishing on GitHub; add-ons copied one at a time
 │   │   │       ├── SKILL.md
-│   │   │       └── references/
+│   │   │       ├── references/
+│   │   │       ├── scripts/add.sh
+│   │   │       └── template/       # add-ons at their project paths, never copied whole
 │   │   ├── LICENSE
 │   │   └── README.md
 │   └── instruction-writing/      # same shape: two manifests, one skill with references/

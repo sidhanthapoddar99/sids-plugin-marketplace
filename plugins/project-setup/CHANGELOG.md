@@ -2,25 +2,41 @@
 
 ## 0.28.0
 
-- `project-setup` gains `17_github.md`: what a repo runs on GitHub Actions. It defines the words. A version is what `ctl merge` sets. A release is a version that leaves the repo, in a registry or as files on a GitHub Release. A tag is created by the release workflow after it publishes, so a tag always names something people can get. A part that only deploys from source has versions and no releases. The page covers the CI gate; npm, crates.io and PyPI by trusted publishing, with the one-time setup on each registry; private npm packages on GitHub Packages; files on a GitHub Release, with immutable releases; container images for other people to run; the rules every workflow follows; and GitHub's limits and prices for public and private repositories, checked on 2026-11-28 with sources.
-- `github/workflows/` in the skill folder holds six files a project copies on the user's word: `gate.yml`, and `release-npm.yml`, `release-crate.yml`, `release-pypi.yml`, `release-image.yml` and `release-files.yml`. Each release workflow runs after `gate` passes on a push of the default branch, or by hand. It reads the part's version, asks the registry whether it has it, publishes only a new version, and then tags it and creates its GitHub Release. A rerun is safe at every step. `release-image.yml` is the shape of this repo's own `psg-sqlx-migrate` workflow, made general. Only the newest commit on the default branch moves the moving tags, so a re-run job never moves them back. Every action is pinned to a commit, and every workflow starts with read-only permissions.
-- No `ctl` verb publishes, because the registries trust a CI workflow and not a laptop. `ctl merge` still sets the versions; when the repo has release workflows, its last lines say the push will release.
-- Why the workflow tags, and not `ctl merge`: a tag made before publishing can name a version that never reached the registry. GitHub also starts no workflow when more than three tags are pushed at once. A push of the default branch always starts the gate.
-- `scripts/release/` in the template gains `published.sh`, `notes.sh` and `github-release.sh`, and `versions.sh` gains `--current <part>` and `--tag <part>`, so a workflow reads a version the way `ctl merge` does. The tag is `v<x.y.z>` in a repo with one part and `<part>/v<x.y.z>` with several.
-- `AGENTS.md` in the template gains a `CI and releases` row. `15_releases.md` gains § Releases. `10_production.md` says a project may publish an image for others while its own deploy still builds from source. `project-testing`'s `01_static-checks.md` points at `gate.yml`.
-- A review of the files before release fixed eleven problems, two of them serious:
-  - **Tag on the wrong commit.** GitHub sets `GITHUB_SHA` itself, over any value a step gives it, and under `workflow_run` it names the newest commit. The tag could have landed on a later commit than the one published, so the release script now reads `RELEASE_SHA`.
-  - **Newer tag read.** A `tag:` part read the newest tag anywhere in the repo, not the newest on its own commit. It now reads `git tag --merged HEAD`.
-  - **The other nine:**
-    - A run that will skip everything waits in its own concurrency group, so it can't push a releasing run out of GitHub's one-run queue.
-    - Each push of the default branch gets its own gate group.
-    - The crate and PyPI plans check the name and version before asking the registry.
-    - The PyPI upload skips a file PyPI already has.
-    - A package document that isn't JSON stops the check, and PyPI's redirect for a name spelled another way is followed.
-    - Image artifacts are named per platform.
-    - The page now says npm needs Node 24 and `repository.url`, that npmjs.com packages are public here, and that switching to a `push` trigger changes the plan's `if` too.
-- Tests: `test_release.py` (52 tests) runs the release scripts against a local HTTP registry and, read-only, the live registries. It checks the workflow files for commit pins, permissions, the scripts they run and `actionlint`. `merge.test.ts` checks the new last line of `ctl merge`. The registry setup and a real publish cannot be tested without publishing, so the page says to try a new release workflow once with a throwaway version.
-- A project on 0.27 needs no change. To add CI or releases, copy the files the page names and take the new `scripts/release/` files from the template.
+- A third skill, `project-release`, owns CI and publishing on GitHub. It sits beside `project-setup` and `project-testing` in this plugin, and the three name each other the way the first two already did:
+  - `project-setup/SKILL.md` names it in the sibling paragraph, step 9 of § Before anything, the page table, the stage table and § Out of scope.
+  - `project-testing/SKILL.md` and the template's `AGENTS.md` name it too: the brief's Working rules say to load it before adding CI, publishing, or making or checking a tag or a release.
+- **What counts as a release.**
+  - A version is what `ctl merge` sets.
+  - A release is a version that leaves the repo, in a registry or as files on a GitHub Release.
+  - A tag is created by the release workflow after it publishes, so a tag always names something people can get. A part that only deploys from source has versions and no releases.
+  - Why the workflow tags, and not `ctl merge`: a tag made before publishing can name a version that never reached the registry, and GitHub starts no workflow when more than three tags are pushed at once.
+- **Six pages.**
+  - `01_releases.md`: releases and tags, what `ctl` does, adding a workflow.
+  - `02_ci-gate.md`.
+  - `03_packages.md`: npm and GitHub Packages, crates.io, PyPI, each by trusted publishing, with its one-time setup.
+  - `04_binaries.md`: Rust and Go binaries for Linux, macOS and Windows, and the curl installer.
+  - `05_images.md`.
+  - `06_github.md`: the rules every workflow follows, and GitHub's limits and prices for public and private repositories, checked on 2026-11-28 with sources.
+- **Add-ons in `template/`, at their project paths, copied one at a time by `scripts/add.sh` on the user's word.**
+  - `gate.yml`.
+  - `release-npm.yml`, `release-crate.yml`, `release-pypi.yml`, `release-image.yml` and `release-files.yml`. `add.sh` fills the part, the values given and the default branch, refuses a part `VERSION_PARTS` lacks or a file that exists, and lists what is still to fill.
+  - **Each release workflow** runs after `gate` passes on a push of the default branch, or by hand. It reads the part's version, asks the registry whether it has it, publishes only a new version, then tags it and creates its GitHub Release. A rerun is safe at every step. Every action is pinned to a commit, and every workflow starts with read-only permissions.
+  - `release-files.yml` builds Rust or Go for linux amd64 and arm64, darwin arm64 and windows amd64. It names each file `<part>-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) and lists them in `SHA256SUMS`.
+  - `install.sh` becomes `scripts/release/install-<part>.sh`, for `curl -fsSL …/install-<part>.sh | sh`. It is POSIX sh, for Linux and macOS, amd64 and arm64. It takes the newest file named for this part and system, or `--version`, refuses one whose checksum does not match, and installs to `~/.local/bin` or `--dir`, without sudo. A token goes only to GitHub's API.
+  - `release-image.yml` is this repo's own `psg-sqlx-migrate` workflow made general: only the newest commit on the default branch moves the moving tags.
+- **`ctl` gains `ctl release status`.** For each release workflow it shows the part's version in this checkout, its tag, and whether the registry and GitHub have them. It changes nothing. No verb publishes, because the registries trust a CI workflow and not a laptop.
+- **`ctl check` gains a `releases` rule.** Each release workflow must name a part `VERSION_PARTS` lists and a `RELEASE` kind, with no placeholder left, and every action in `.github/workflows/` must be pinned to a full commit.
+- **`ctl merge`'s last line** says the push will release, when the repo has release workflows.
+- **`scripts/release/` in the template** gains `published.sh`, `notes.sh`, `github-release.sh` and `_workflows.sh`. `versions.sh` gains `--current <part>` and `--tag <part>`, so a workflow, `ctl release status` and `ctl merge` read a version one way. The tag is `v<x.y.z>` in a repo with one part and `<part>/v<x.y.z>` with several.
+- **A review before release fixed eleven problems.** The two serious ones:
+  - The tag could land on a later commit than the one published, because GitHub sets `GITHUB_SHA` itself; the release script now reads `RELEASE_SHA`.
+  - A `tag:` part read a newer tag than its commit holds; it now reads `git tag --merged HEAD`.
+- **Tests.**
+  - `project-setup`'s `test_release.py` (41 tests) runs the release scripts against a local HTTP registry and, read-only, the live registries. It also covers `ctl release status` and the `releases` rule of `ctl check`.
+  - `project-release`'s `tests/test_project_release.py` (37 tests) checks every workflow for pins, permissions, the scripts it runs and `actionlint`. It runs `add.sh` on a scratch repo, and runs the installer under dash against a fake GitHub on each system, including a wrong checksum.
+  - `merge.test.ts` checks the new last line of `ctl merge`.
+  - Not tested: a real publish, and the macOS and Windows build rows, which need a run on GitHub.
+- **Upgrading.** A project on 0.27 needs no change. To add CI or releases, take `scripts/release/`, `scripts/config/check.sh` and the `release` lines of `ctl` from the template, then run `add.sh`.
 
 ## 0.27.0
 

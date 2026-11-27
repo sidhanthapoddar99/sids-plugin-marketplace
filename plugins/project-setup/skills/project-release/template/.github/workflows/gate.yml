@@ -1,7 +1,7 @@
 # gate — the CI gate: the ladder a person runs with ctl gate, on a clean machine, for every pull
 # request and every push to the default branch. The release workflows start only after it passes on
-# the default branch. Copy it to .github/workflows/gate.yml on the user's word and record it in
-# AGENTS.md (project-setup references/17_github.md § The CI gate).
+# the default branch. Copy it with the project-release skill's scripts/add.sh on the user's word and
+# record it in AGENTS.md (project-release references/02_ci-gate.md).
 #
 # [ADAPT] the default branch below, and timeout-minutes once a real run shows how long the gate takes.
 name: gate

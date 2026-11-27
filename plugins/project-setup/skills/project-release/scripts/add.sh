@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# add.sh — copy one add-on from this skill's template/ into a repo made from the project-setup
+# template, with its values filled in. Run it on the user's word; each add-on is opt-in.
+#
+#   bash <skill folder>/scripts/add.sh <kind> [<part>] [KEY=value…] [--repo <path>]
+#
+#   kind      writes                                        needs
+#   gate      .github/workflows/gate.yml                    —
+#   npm       .github/workflows/release-<part>.yml          <part>; DIR=, NPM_REGISTRY= optional
+#   crate     the same                                      <part>; CRATE=, DIR=
+#   pypi      the same                                      <part>; DIR=, PROJECT=
+#   image     the same                                      <part>; IMAGE=, CONTEXT=, DOCKERFILE=, …
+#   files     the same                                      <part>; TOOL=, BIN=, DIR=
+#   install   scripts/release/install-<part>.sh             <part>; BIN=; REPO= when origin is not GitHub
+#
+# A KEY=value sets that key of the workflow's env (or the installer's REPO, PART, BIN). The default
+# branch is the repo's; BRANCH= overrides it. It refuses to overwrite a file, refuses a part that
+# VERSION_PARTS does not list, and prints every [ADAPT] value still left to fill.
+set -euo pipefail
+skill=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+die() { printf 'add: %s\n' "$*" >&2; exit 1; }
+
+kind="" part="" repo="." sets=()
+while (( $# )); do case "$1" in
+  --repo) [[ -n ${2:-} ]] || die "--repo needs a path"; repo=$2; shift ;;
+  -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *=*) [[ ${1%%=*} =~ ^[A-Z_]+$ ]] || die "'${1%%=*}' is not a KEY"; sets+=("$1") ;;
+  -*) die "unknown flag $1" ;;
+  *) if [[ -z $kind ]]; then kind=$1; elif [[ -z $part ]]; then part=$1; else die "one kind and one part"; fi ;;
+esac; shift; done
+[[ -n $kind ]] || die "usage: add.sh <gate|npm|crate|pypi|image|files|install> [<part>] [KEY=value…] [--repo <path>]"
+repo=$(cd "$repo" && pwd) || die "no folder $repo"
+[[ -x $repo/ctl && -f $repo/scripts/release/versions.sh ]] || die "$repo is not a repo made from the project-setup template (no ctl or scripts/release/versions.sh)"
+for helper in published.sh notes.sh github-release.sh _workflows.sh; do
+  [[ -f $repo/scripts/release/$helper ]] || die "$repo lacks scripts/release/$helper; take scripts/release/ from the project-setup template first"
+done
+
+case $kind in
+  gate) [[ -z $part ]] || die "gate takes no part"; src=.github/workflows/gate.yml; dest=$src ;;
+  npm|crate|pypi|image|files) src=.github/workflows/release-$kind.yml; dest=.github/workflows/release-$part.yml ;;
+  install) src=scripts/release/install.sh; dest=scripts/release/install-$part.sh ;;
+  *) die "unknown kind $kind; one of: gate npm crate pypi image files install" ;;
+esac
+if [[ $kind != gate ]]; then
+  [[ $part =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "$kind needs the part's name, as VERSION_PARTS lists it"
+  out=$(cd "$repo" && bash scripts/release/versions.sh --current "$part" 2>&1) || die "part $part: ${out##*✗ }"
+fi
+[[ ! -e $repo/$dest ]] || die "$dest exists; edit it, or remove it first"
+[[ $kind == install || -n $(find "$repo/.github/workflows" -name gate.yml 2>/dev/null) || $kind == gate ]] \
+  || printf 'add: note: a release workflow starts after gate.yml passes; add the gate too (add.sh gate)\n'
+
+# The default branch: BRANCH=, else origin's HEAD, else the branch the main checkout holds.
+branch=""
+for s in ${sets[@]+"${sets[@]}"}; do [[ ${s%%=*} == BRANCH ]] && branch=${s#*=}; done
+[[ -n $branch ]] || branch=$(git -C "$repo" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||') || true
+[[ -n $branch ]] || branch=$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null) || true
+[[ -n $branch ]] || die "cannot tell the default branch; give BRANCH=<name>"
+
+text=$(cat "$skill/template/$src")
+# set_line <regex of the line's start> <new value> — replace the value after it, keep its comment.
+set_line() {
+  local key=$1 value=$2 found
+  found=$(grep -cE "^${key}" <<<"$text" || true)
+  (( found )) || return 1
+  text=$(awk -v key="$key" -v value="$value" '
+    !done && $0 ~ "^" key {
+      match($0, "^" key "[[:space:]]*"); head = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
+      comment = ""; if (match(rest, /[[:space:]]+#.*/)) comment = substr(rest, RSTART)
+      $0 = head value comment; done = 1 } { print }' <<<"$text")
+}
+quote_sh() { printf '"%s"' "$1"; }
+
+if [[ $kind == install ]]; then
+  origin=$(git -C "$repo" remote get-url origin 2>/dev/null || true)
+  gh_repo=""; [[ $origin =~ github\.com[:/]([^/]+)/([^/]+)$ ]] && gh_repo="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
+  set_line 'PART=' "$(quote_sh "$part")"
+  [[ -z $gh_repo ]] || set_line 'REPO=' "$(quote_sh "$gh_repo")"
+  for s in ${sets[@]+"${sets[@]}"}; do
+    key=${s%%=*}; [[ $key == BRANCH ]] && continue
+    set_line "$key=" "$(quote_sh "${s#*=}")" || die "the installer has no $key; it takes REPO, PART and BIN"
+  done
+  bin=$(sed -n 's/^BIN="\([^"]*\)".*/\1/p' <<<"$text")
+  text=${text//<part>/$part}
+  [[ $bin == '<program>' ]] || text=${text//<program>/$bin}
+  text=${text//<branch>/$branch}
+  [[ -z $gh_repo ]] || text=${text//<owner>\/<repo>/$gh_repo}
+else
+  text=$(sed -E "s/^(    branches: )\[main\]/\1[$branch]/" <<<"$text")
+  [[ -z $part ]] || set_line '  PART:' "$part"
+  for s in ${sets[@]+"${sets[@]}"}; do
+    key=${s%%=*}; [[ $key == BRANCH ]] && continue
+    set_line "  $key:" "${s#*=}" || die "$src has no env key $key"
+  done
+fi
+
+mkdir -p "$(dirname "$repo/$dest")"
+printf '%s\n' "$text" > "$repo/$dest"
+[[ $kind != install ]] || chmod 755 "$repo/$dest"
+printf 'add: wrote %s\n' "$dest"
+left=$(grep -nE '<[A-Za-z][^<>]*>' "$repo/$dest" | grep -vE '^[0-9]+:#' | cut -c1-110 || true)
+if [[ -n $left ]]; then printf 'add: still to fill in %s:\n%s\n' "$dest" "$(sed 's/^/  /' <<<"$left")"; fi
+printf 'add: record it in the "CI and releases" row of AGENTS.md; the one-time registry setup is in the project-release skill\n'

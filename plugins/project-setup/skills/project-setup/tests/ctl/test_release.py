@@ -1,11 +1,10 @@
-"""The release scripts and the GitHub workflow files (references/17_github.md).
+"""The release scripts, ctl release status and the releases rule of ctl check (the project-release skill).
 
 The scripts run for real in a scratch git repository that holds a copy of the template's scripts/.
 The registries are a local HTTP server that answers each path with the status a test gives it, so
 every verdict is proven: 200 is published, 404 is new, and any other answer stops the script. A few
 tests ask the live registries read-only and skip by name when the network is down. gh is a recording
-stand-in. The workflow files are checked with actionlint when it can run, and for the rules every
-workflow follows: actions pinned by commit, read-only default permissions, and scripts that exist.
+stand-in. The workflow files themselves are tested with the project-release skill.
 """
 
 import http.server
@@ -23,7 +22,6 @@ import pytest
 
 SKILL = Path(__file__).resolve().parents[2]
 TEMPLATE = SKILL / "template"
-WORKFLOWS = SKILL / "github/workflows"
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_AUTHOR_NAME": "TEST FIXTURE", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
@@ -365,54 +363,90 @@ def test_a_new_release_refuses_a_missing_file_an_unknown_answer_and_a_bare_shell
     assert gh_calls(env) == []
 
 
-# ── the workflow files ───────────────────────────────────────────────────────────────────────────
+# ── ctl release status and ctl check ─────────────────────────────────────────────────────────────
 
-WORKFLOW_FILES = sorted(WORKFLOWS.glob("*.yml"))
-
-
-def test_the_workflow_folder_holds_the_gate_and_every_release_kind():
-    assert [f.name for f in WORKFLOW_FILES] == ["gate.yml", "release-crate.yml", "release-files.yml",
-                                                "release-image.yml", "release-npm.yml", "release-pypi.yml"]
-
-
-@pytest.mark.parametrize("path", WORKFLOW_FILES, ids=lambda p: p.name)
-def test_every_action_is_pinned_by_commit_and_permissions_start_read_only(path):
-    text = path.read_text()
-    uses = re.findall(r"uses:\s*(\S+)", text)
-    assert uses
-    for ref in uses:
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{path.name}: {ref} is not pinned to a commit"
-    assert "\npermissions:\n  contents: read\n" in text
-    assert "persist-credentials: false" in text
-    assert "secrets." not in text.replace("secrets.GITHUB_TOKEN", "")
+CRATE_WORKFLOW = """name: release-engine
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  MISE_TRUSTED_CONFIG_PATHS: x
+  PART: {part}                 # [ADAPT] the part
+  RELEASE: crate               # what this file publishes
+  CRATE: {crate}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@{ref}
+"""
 
 
-@pytest.mark.parametrize("path", WORKFLOW_FILES, ids=lambda p: p.name)
-def test_every_script_a_workflow_runs_ships_in_the_template(path):
-    for script in re.findall(r"(scripts/release/[\w.-]+\.sh)", path.read_text()):
-        assert (TEMPLATE / script).is_file(), f"{path.name} runs {script}, which the template lacks"
+def ctl_repo(tmp_path: Path, workflow: str | None) -> Path:
+    root = repo(tmp_path, "engine apps/engine/Cargo.toml")
+    shutil.copy(TEMPLATE / "ctl", root / "ctl")
+    put(root, "apps/engine/Cargo.toml", '[package]\nname = "engine"\nversion = "2.0.1"\n')
+    if workflow:
+        put(root, ".github/workflows/release-engine.yml", workflow)
+    commit(root)
+    git(root, "remote", "add", "origin", "git@github.com:acme/tool.git")
+    return root
 
 
-@pytest.mark.parametrize("path", [p for p in WORKFLOW_FILES if p.name.startswith("release-")], ids=lambda p: p.name)
-def test_a_release_waits_for_the_gate_publishes_once_and_tags_after_publishing(path):
-    text = path.read_text()
-    assert "workflows: [gate]" in text and "github.event.workflow_run.conclusion == 'success'" in text
-    assert "github.event.workflow_run.event == 'push'" in text
-    assert "scripts/release/published.sh" in text and "needs.plan.outputs.state == 'new'" in text
-    assert text.rstrip().splitlines()[-1].lstrip().startswith("run: bash scripts/release/github-release.sh")
+def ctl(root: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "GH_", "NPM_", "REGISTRY_"))}
+    return subprocess.run(["bash", "ctl", *args], cwd=root, capture_output=True, text=True, timeout=120,
+                          env={**base, **GIT_ENV, "NO_COLOR": "1", "GH_TOKEN": "t", **(env or {})})
 
 
-def actionlint() -> list[str] | None:
-    found = shutil.which("actionlint")
-    if found and subprocess.run([found, "-version"], capture_output=True).returncode == 0:
-        return [found]
-    if shutil.which("mise") and subprocess.run(["mise", "exec", "actionlint@latest", "--", "actionlint", "-version"],
-                                               capture_output=True).returncode == 0:
-        return ["mise", "exec", "actionlint@latest", "--", "actionlint"]
-    return None
+def test_release_status_reports_each_part_its_tag_and_both_answers(tmp_path, registry):
+    root = ctl_repo(tmp_path, CRATE_WORKFLOW.format(part="engine", crate="engine", ref="a" * 40))
+    registry.answers["/api/v1/crates/engine/2.0.1"] = (200, "{}")
+    result = ctl(root, "release", "status", env={"CRATES_URL": registry.url, "GITHUB_API_URL": registry.url})
+    assert result.returncode == 0, result.stderr
+    assert "engine  crate  2.0.1  v2.0.1  registry: published  release: no" in result.stdout
+    assert ("/repos/acme/tool/releases/tags/v2.0.1", "Bearer t") in registry.seen
 
 
-@pytest.mark.skipif(actionlint() is None, reason="actionlint is not installed (mise exec actionlint@latest)")
-def test_actionlint_passes_every_workflow():
-    result = subprocess.run([*actionlint(), "-no-color", *map(str, WORKFLOW_FILES)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
+def test_release_status_names_what_it_cannot_tell_and_never_stops_on_it(tmp_path, registry):
+    root = ctl_repo(tmp_path, CRATE_WORKFLOW.format(part="engine", crate="engine", ref="a" * 40))
+    registry.answers["/api/v1/crates/engine/2.0.1"] = (503, "{}")
+    result = ctl(root, "release", "status", env={"CRATES_URL": registry.url, "GITHUB_API_URL": registry.url})
+    assert result.returncode == 0
+    assert "registry: unknown (" in result.stdout and "answered HTTP 503" in result.stdout
+
+
+def test_release_status_without_workflows_says_so_and_refuses_an_unknown_argument(tmp_path):
+    root = ctl_repo(tmp_path, None)
+    result = ctl(root, "release", "status")
+    assert result.returncode == 0 and "no release workflows" in result.stdout
+    assert ctl(root, "release", "status", "--all").returncode == 1
+    assert ctl(root, "release", "publish").returncode == 1
+    assert "status" in ctl(root, "release", "--help").stdout
+
+
+def check_releases(root: Path) -> str:
+    """The releases step of ctl check, with its failures in order (they go to stderr)."""
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "GH_", "NPM_", "REGISTRY_"))}
+    text = subprocess.run(["bash", "ctl", "check"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          timeout=120, env={**base, **GIT_ENV, "NO_COLOR": "1"}).stdout
+    start = text.index("releases")
+    return text[start:text.index("▸", start + 1)]
+
+
+def test_check_passes_a_filled_and_pinned_release_workflow(tmp_path):
+    root = ctl_repo(tmp_path, CRATE_WORKFLOW.format(part="engine", crate="engine", ref="a" * 40))
+    assert "1 release workflow(s), each naming a known part" in check_releases(root)
+
+
+@pytest.mark.parametrize("part, crate, ref, says", [
+    ("<part>", "engine", "a" * 40, "fill the [ADAPT] values of PART"),
+    ("engine", "<crate>", "a" * 40, "fill the [ADAPT] values of CRATE"),
+    ("nope", "engine", "a" * 40, "PART nope — no part named nope"),
+    ("engine", "engine", "v7", "not pinned to a full commit: .github/workflows/release-engine.yml"),
+])
+def test_check_fails_an_unfilled_unknown_or_unpinned_release_workflow(tmp_path, part, crate, ref, says):
+    root = ctl_repo(tmp_path, CRATE_WORKFLOW.format(part=part, crate=crate, ref=ref))
+    section = check_releases(root)
+    assert says in section and "each naming a known part" not in section

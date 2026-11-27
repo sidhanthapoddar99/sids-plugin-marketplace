@@ -67,4 +67,4 @@ Follow `references/03_test-speed-and-resources.md` § What a gate run checks, th
 
 ## Out of scope
 
-Repo layout, the env contract outside its TESTING and RUST sections, compose, the other `ctl` verbs, releases and the template itself: the `project-setup` skill. Instruction wording: the `instruction-writing` skill.
+Repo layout, the env contract outside its TESTING and RUST sections, compose, the other `ctl` verbs, versions and the template itself: the `project-setup` skill. The CI workflow that runs the gate on GitHub, and publishing: the `project-release` skill. Instruction wording: the `instruction-writing` skill.

@@ -1,11 +1,15 @@
-# release-files — publish one part as files on a GitHub Release, such as a CLI's binaries, a desktop
-# installer or a WASM bundle, for a part that has no package registry. Copy it to
-# .github/workflows/release-<part>.yml on the user's word, fill the [ADAPT] values, and record it in
-# AGENTS.md (project-setup references/17_github.md § Files on a GitHub Release).
+# release-files — publish one part as files on a GitHub Release: a CLI's binaries for Linux, macOS and
+# Windows, built from Rust or Go. Copy it with the project-release skill's scripts/add.sh, on the
+# user's word, fill the [ADAPT] values, and record it in AGENTS.md (project-release
+# references/04_binaries.md).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
 # as ctl merge set it, and the release is the publish: a version whose release exists is never built
 # again, so a rerun is safe.
+#
+# Every file is named <part>-<version>-<os>-<arch>.tar.gz (.zip on Windows), with os linux, darwin or
+# windows and arch amd64 or arm64, and holds the program at its top. SHA256SUMS lists them all.
+# scripts/release/install-<part>.sh, the curl installer, finds its file by that name, so keep it.
 name: release-files
 
 on:
@@ -28,6 +32,10 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
   PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+  RELEASE: files                        # what this file publishes; ctl release status and ctl check read it
+  TOOL: rust                            # [ADAPT] rust or go
+  BIN: <program>                        # [ADAPT] the program's file name, without .exe
+  DIR: apps/<app>                       # [ADAPT] the folder the build runs in: the crate, or the Go main package
 
 jobs:
   plan:
@@ -69,15 +77,22 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:                 # [ADAPT] one row per file people download; macOS minutes cost more in a private repository
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-24.04
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-24.04-arm
+        # [ADAPT] one row per file people download. Rust builds each on its own native runner. Go
+        # cross-compiles, so a Go part may run every row on ubuntu-24.04: macOS minutes cost ten times
+        # Linux minutes in a private repository. A Rust binary for linux built on Ubuntu 24.04 needs
+        # glibc 2.39 or newer; a *-linux-musl target runs on any Linux but needs musl-tools.
+        include:
+          - { os: linux,   arch: amd64, runner: ubuntu-24.04,     target: x86_64-unknown-linux-gnu }
+          - { os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: darwin,  arch: arm64, runner: macos-15,         target: aarch64-apple-darwin }
+          - { os: windows, arch: amd64, runner: windows-2025,     target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,20 +100,34 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: rust
+          install_args: ${{ env.TOOL }}
       - name: Build
+        working-directory: ${{ env.DIR }}
         env:
           VERSION: ${{ needs.plan.outputs.version }}
+          OS: ${{ matrix.os }}
+          ARCH: ${{ matrix.arch }}
           TARGET: ${{ matrix.target }}
         run: |
-          # [ADAPT] the build. This one is a Rust CLI named after the part; put every file people
-          # download in dist/, named with the part, the version and the target.
-          cargo build --release --locked -p "$PART"
-          mkdir -p dist
-          tar -C target/release -czf "dist/$PART-$VERSION-$TARGET.tar.gz" "$PART"
+          exe=""; [[ $OS == windows ]] && exe=.exe
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          case $TOOL in
+            rust)
+              # The crate's version is the part's, so the program prints it with env!("CARGO_PKG_VERSION").
+              CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --target "$TARGET" --bin "$BIN"
+              cp "$RUNNER_TEMP/target/$TARGET/release/$BIN$exe" "$out/" ;;
+            go)
+              # [ADAPT] -X names the variable that holds the version: var version = "dev" in package main.
+              CGO_ENABLED=0 GOOS=$OS GOARCH=$ARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$out/$BIN$exe" . ;;
+            *) echo "::error::TOOL is '$TOOL'; rust or go"; exit 1 ;;
+          esac
+          name="$PART-$VERSION-$OS-$ARCH"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          if [[ $OS == windows ]]; then (cd "$out" && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/dist/$name.zip" "$BIN$exe")
+          else tar -C "$out" -czf "$GITHUB_WORKSPACE/dist/$name.tar.gz" "$BIN"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: files-${{ matrix.target }}
+          name: files-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
           retention-days: 1
@@ -134,4 +163,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-        run: bash scripts/release/github-release.sh "$PART" dist/*   # a release that exists already needs no files   # [ADAPT] --changelog <file> for a part with its own
+        # A release that exists already needs no files. [ADAPT] --changelog <file> for a part with its own.
+        run: bash scripts/release/github-release.sh "$PART" dist/*
