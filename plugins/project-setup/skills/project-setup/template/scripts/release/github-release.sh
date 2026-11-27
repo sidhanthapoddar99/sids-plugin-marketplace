@@ -9,7 +9,10 @@
 # section of the changelog (notes.sh), or the notes GitHub writes from the commits when it has none.
 # A release that already exists is left as it is, and its files are not looked for, so a rerun
 # changes nothing. --not-latest keeps the repository's "Latest" badge where it is, for a part that is
-# not the main product. Needs gh, GH_TOKEN with contents: write, GITHUB_REPOSITORY and RELEASE_SHA.
+# not the main product, and a version lower than one the part has tagged already never takes it, so
+# a late run of an older version leaves the badge on the newer one. In a repo with several parts the
+# root changelog is not read without --changelog, because a section headed 1.4.0 may be another
+# part's; GitHub writes the notes instead. Needs gh, GH_TOKEN with contents: write, GITHUB_REPOSITORY and RELEASE_SHA.
 # RELEASE_SHA is its own name because GitHub sets GITHUB_SHA itself, over any value a step gives it,
 # and under workflow_run that is the newest commit, not the one the gate passed. gh uploads the files to a draft and publishes it after, so the
 # release suits a repository with immutable releases turned on.
@@ -32,12 +35,18 @@ require_tools gh
 
 version=$(bash "$here/versions.sh" --current "$part")
 tag=$(bash "$here/versions.sh" --tag "$part")
+newest=$(bash "$here/versions.sh" --newest "$part")
+if [[ -n $newest && $newest != "$version" && $(printf '%s\n' "$version" "$newest" | sort -V | tail -1) == "$newest" ]]; then
+  latest=0; warn "$part $newest is tagged already, so $version does not take the Latest badge"
+fi
 state=$(bash "$here/published.sh" github-release "$GITHUB_REPOSITORY" "$tag")
 if [[ $state == published ]]; then ok "the release $tag already exists; nothing to do"; exit 0; fi
 for f in ${files[@]+"${files[@]}"}; do [[ -f $f ]] || die "$f does not exist, so the release would ship without it"; done
 
 notes=$(mktemp); trap 'rm -f "$notes"' EXIT
-bash "$here/notes.sh" "$version" ${changelog:+"$changelog"} > "$notes"
+if [[ -n $changelog ]] || (( $(bash "$here/versions.sh" --parts | wc -l) == 1 )); then
+  bash "$here/notes.sh" "$version" ${changelog:+"$changelog"} > "$notes"
+fi
 args=(release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$part $version")
 if [[ -s $notes ]]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
 (( latest )) || args+=(--latest=false)

@@ -23,7 +23,7 @@ permissions:
 # will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
 # a run that releases.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow_ref || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -58,16 +58,13 @@ jobs:
           cache: false
       - id: plan
         run: |
-          sha=$(git rev-parse HEAD)
           version=$(bash scripts/release/versions.sh --current "$PART")
           # The project in DIR must be this part, before the registry is asked about it.
           read -r name manifest < <(python3 -c 'import sys, tomllib; p = tomllib.load(open(sys.argv[1], "rb"))["project"]; print(p["name"], p.get("version", ""))' "$DIR/pyproject.toml")
           norm() { tr 'A-Z_.' 'a-z--' <<<"$1"; }
           [[ $(norm "$name") == $(norm "$PROJECT") ]] || { echo "::error::$DIR/pyproject.toml names $name, not $PROJECT"; exit 1; }
           [[ $manifest == "$version" ]] || { echo "::error::$DIR/pyproject.toml says ${manifest:-no version}, but $PART is $version; DIR names another part's project"; exit 1; }
-          state=$(bash scripts/release/published.sh pypi "$PROJECT" "$version")
-          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
-          echo "$PROJECT $version is $state"
+          bash scripts/release/plan.sh "$PART" pypi "$PROJECT" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan

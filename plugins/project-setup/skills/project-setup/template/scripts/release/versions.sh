@@ -12,6 +12,8 @@
 #   bash scripts/release/versions.sh --base <commit> [--minor[=<part>]] [--major[=<part>]] [--dry-run]
 #   bash scripts/release/versions.sh --current <part>
 #   bash scripts/release/versions.sh --tag <part>
+#   bash scripts/release/versions.sh --newest <part>
+#   bash scripts/release/versions.sh --parts
 #
 # It prints one line per version it sets, `<part> <old> → <new>`, and `none` when it sets none. A part
 # whose version is a git tag ends its line with `(tag <name>)`, and ctl merge creates that tag on the
@@ -19,9 +21,11 @@
 # trigger, such as an engine's input hash, extends this step and records it in AGENTS.md § Exceptions.
 #
 # --current prints the part's version as the checkout holds it, and --tag the name of its release tag:
-# v<x.y.z> when VERSION_PARTS holds one part, <part>/v<x.y.z> when it holds several, and <prefix><x.y.z>
-# for a tag: part. They write nothing. The release workflows call them, so a workflow and ctl merge read
-# a version in one way (the project-release skill).
+# <part>/v<x.y.z>, or <prefix><x.y.z> for a tag: part. The name never depends on how many parts the repo
+# has, so adding a part never renames a released version's tag. --newest prints the highest version
+# any of the part's tags holds, on any commit, or nothing before its first. They write nothing. The
+# release workflows call them, so a workflow and ctl merge read a version in one way (the
+# project-release skill). --parts prints each part's name, one per line.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 
@@ -44,9 +48,10 @@ base="" write=1 show="" show_part=""
 declare -A asked=()
 while (( $# )); do case "$1" in
   --base) [[ -n ${2:-} ]] || die "--base needs a commit"; base="$2"; shift ;;
-  --current|--tag) [[ -n ${2:-} ]] || die "$1 needs a part"; show=${1#--}; show_part="$2"; shift ;;
+  --current|--tag|--newest) [[ -n ${2:-} ]] || die "$1 needs a part"; show=${1#--}; show_part="$2"; shift ;;
   --minor|--major) asked['*']=${1#--} ;;
   --minor=*|--major=*) level=${1%%=*}; asked[${1#*=}]=${level#--} ;;
+  --parts) show=parts ;;
   --dry-run) write=0 ;;
   *) die "unknown argument $1" ;;
 esac; shift; done
@@ -56,6 +61,7 @@ else (( ${#VERSION_PARTS[@]} )) || { echo none; exit 0; }; fi
 
 names=()
 for line in "${VERSION_PARTS[@]}"; do read -r name _ <<<"$line"; names+=("$name"); done
+if [[ $show == parts ]]; then printf '%s\n' "${names[@]}"; exit 0; fi
 for key in "${!asked[@]}"; do
   if [[ $key == '*' ]]; then
     (( ${#names[@]} == 1 )) || die "name the part: --${asked[$key]}=<part>, one of: ${names[*]}"
@@ -158,10 +164,14 @@ if [[ -n $show ]]; then
     read -r name where _ <<<"$line"
     [[ $name == "$show_part" ]] || continue
     [[ -n ${where:-} ]] || die "VERSION_PARTS: '$line' names no place for its version"
-    if [[ $where == tag:* ]]; then current=$(tag_current "${where#tag:}"); prefix=${where#tag:}
-    else IFS=, read -r -a files <<<"$where"; current=$(manifest_current "$name" "${files[@]}")
-      if (( ${#VERSION_PARTS[@]} == 1 )); then prefix=v; else prefix="$name/v"; fi
+    if [[ $where == tag:* ]]; then prefix=${where#tag:}
+    else prefix="$name/v"; fi
+    if [[ $show == newest ]]; then
+      git tag --list "$prefix*" | sed "s|^$prefix||" | grep -xE "$SEMVER" | sort -V | tail -1 || true
+      exit 0
     fi
+    if [[ $where == tag:* ]]; then current=$(tag_current "$prefix")
+    else IFS=, read -r -a files <<<"$where"; current=$(manifest_current "$name" "${files[@]}"); fi
     if [[ $show == current ]]; then echo "$current"; else echo "$prefix$current"; fi
     exit 0
   done

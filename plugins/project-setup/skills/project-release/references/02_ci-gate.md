@@ -17,4 +17,6 @@ This page owns `gate.yml`: the ladder a person runs with `ctl gate`, run by GitH
 - Where the runner cannot run `systemd-run --user`, the gate runs without its memory lid and says so on one line. The runner's own memory is then the limit.
 - A pull request from a fork gets no secrets and a read-only token. The gate needs neither.
 
+A repo with a GPUI desktop app uncomments the step that installs GPUI's Linux build packages (`07_desktop.md`), or its Rust row cannot compile. The gate builds for Linux only; the macOS and Windows builds first compile in `release-desktop.yml`.
+
 Add it with `bash <skill folder>/scripts/add.sh gate`. Set `timeout-minutes` once a real run shows how long the gate takes. Costs and runner sizes: `06_github.md`.

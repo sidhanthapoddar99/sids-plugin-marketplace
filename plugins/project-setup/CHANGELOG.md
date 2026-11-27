@@ -2,6 +2,17 @@
 
 ## 0.28.0
 
+- **Desktop apps, GPUI by default.**
+  - project-setup's new page `17_desktop.md` covers:
+    - why GPUI (GPU-drawn, no browser engine, the fastest and lightest), and when Tauri or Electron instead;
+    - taking GPUI through GPUI Kit, pinned exactly. GPUI Kit pins one GPUI snapshot, and a second GPUI from Zed's repository would not mix with it;
+    - the app's shape, settings and built-in backend URL, talking to the backend (no CORS, the same security rules);
+    - sign-in through the system browser with PKCE and a loopback redirect, tokens in the keychain;
+    - the dev loop and `#[gpui::test]` tests.
+  - `04_stack.md` names GPUI as the desktop choice and points to the page. Its terminal and mobile rows no longer name `ctl build cli` and `ctl mobile-api-codegen` as if the template had them: a project adds them.
+  - project-release gains `07_desktop.md` and a `release-desktop.yml` add-on (`add.sh desktop`). It builds a universal macOS `.dmg` (signed, notarized and stapled when the five `APPLE_*` secrets are set), a Windows `.zip`, and Linux `.tar.gz` files the curl installer installs.
+  - Windows signing is documented (Azure Artifact Signing), not wired in. In-app updates are a "version X is out" notice; installing the update for the person is not covered.
+  - None of it has run on GitHub yet.
 - A third skill, `project-release`, owns CI and publishing on GitHub. It sits beside `project-setup` and `project-testing` in this plugin, and the three name each other the way the first two already did:
   - `project-setup/SKILL.md` names it in the sibling paragraph, step 9 of § Before anything, the page table, the stage table and § Out of scope.
   - `project-testing/SKILL.md` and the template's `AGENTS.md` name it too: the brief's Working rules say to load it before adding CI, publishing, or making or checking a tag or a release.
@@ -11,31 +22,43 @@
   - A tag is created by the release workflow after it publishes, so a tag always names something people can get. A part that only deploys from source has versions and no releases.
   - Why the workflow tags, and not `ctl merge`: a tag made before publishing can name a version that never reached the registry, and GitHub starts no workflow when more than three tags are pushed at once.
 - **Six pages.**
-  - `01_releases.md`: releases and tags, what `ctl` does, adding a workflow.
+  - `01_releases.md`: releases and tags, what `ctl` does, adding a workflow, and what to do when a published version is bad (deprecate, yank, release the fix).
   - `02_ci-gate.md`.
   - `03_packages.md`: npm and GitHub Packages, crates.io, PyPI, each by trusted publishing, with its one-time setup.
   - `04_binaries.md`: Rust and Go binaries for Linux, macOS and Windows, and the curl installer.
   - `05_images.md`.
-  - `06_github.md`: the rules every workflow follows, and GitHub's limits and prices for public and private repositories, checked on 2026-11-28 with sources.
+  - `06_github.md`: the rules every workflow follows, how Dependabot keeps the commit pins current, and GitHub's limits and prices for public and private repositories, checked on 2026-11-28 with sources.
 - **Add-ons in `template/`, at their project paths, copied one at a time by `scripts/add.sh` on the user's word.**
   - `gate.yml`.
   - `release-npm.yml`, `release-crate.yml`, `release-pypi.yml`, `release-image.yml` and `release-files.yml`. `add.sh` fills the part, the values given and the default branch, refuses a part `VERSION_PARTS` lacks or a file that exists, and lists what is still to fill.
   - **Each release workflow** runs after `gate` passes on a push of the default branch, or by hand. It reads the part's version, asks the registry whether it has it, publishes only a new version, then tags it and creates its GitHub Release. A rerun is safe at every step. Every action is pinned to a commit, and every workflow starts with read-only permissions.
-  - `release-files.yml` builds Rust or Go for linux amd64 and arm64, darwin arm64 and windows amd64. It names each file `<part>-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) and lists them in `SHA256SUMS`.
-  - `install.sh` becomes `scripts/release/install-<part>.sh`, for `curl -fsSL …/install-<part>.sh | sh`. It is POSIX sh, for Linux and macOS, amd64 and arm64. It takes the newest file named for this part and system, or `--version`, refuses one whose checksum does not match, and installs to `~/.local/bin` or `--dir`, without sudo. A token goes only to GitHub's API.
+  - `release-files.yml` builds Rust or Go for linux amd64 and arm64, darwin arm64 and amd64, and windows amd64. Linux Rust builds use musl, so they run on any Linux; a glibc build made on Ubuntu 24.04 would not start on Debian 12, Ubuntu 22.04 or RHEL 9. It names each file `<part>-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) and lists them in `SHA256SUMS`.
+  - `install.sh` becomes `scripts/release/install-<part>.sh`, for `curl -fsSL …/install-<part>.sh | sh`. It is POSIX sh, for Linux and macOS, amd64 and arm64. It takes the newest file named for this part and system, or `--version`, refuses one whose checksum does not match, and installs to `~/.local/bin` or `--dir`, without sudo. It runs from a `main` called on the last line, so a download cut short runs nothing. A private repository works with `GITHUB_TOKEN` and curl: the files come through GitHub's API, and the token never reaches the storage host.
   - `release-image.yml` is this repo's own `psg-sqlx-migrate` workflow made general: only the newest commit on the default branch moves the moving tags.
 - **`ctl` gains `ctl release status`.** For each release workflow it shows the part's version in this checkout, its tag, and whether the registry and GitHub have them. It changes nothing. No verb publishes, because the registries trust a CI workflow and not a laptop.
 - **`ctl check` gains a `releases` rule.** Each release workflow must name a part `VERSION_PARTS` lists and a `RELEASE` kind, with no placeholder left, and every action in `.github/workflows/` must be pinned to a full commit.
 - **`ctl merge`'s last line** says the push will release, when the repo has release workflows.
-- **`scripts/release/` in the template** gains `published.sh`, `notes.sh`, `github-release.sh` and `_workflows.sh`. `versions.sh` gains `--current <part>` and `--tag <part>`, so a workflow, `ctl release status` and `ctl merge` read a version one way. The tag is `v<x.y.z>` in a repo with one part and `<part>/v<x.y.z>` with several.
-- **A review before release fixed eleven problems.** The two serious ones:
+- **`scripts/release/` in the template** gains `plan.sh`, `published.sh`, `notes.sh`, `github-release.sh` and `_workflows.sh`. `versions.sh` gains `--current`, `--tag`, `--newest` and `--parts`, so a workflow, `ctl release status` and `ctl merge` read a version one way. A part's tag is always `<part>/v<x.y.z>`, even in a repo with one part, so adding a part never renames a released version's tag.
+- **A second review fixed nine more:**
+  - **Workflow names and concurrency.** Two release workflows of one kind shared a name, and with it a concurrency group, so GitHub could cancel one part's release without an error. Each workflow is now named for its part, and its group is keyed on its file.
+  - **Tag names.** A tag changed form when a second part was added, which re-released the current version.
+  - **"Re-run failed jobs".** It reused the plan's old answer. Every job that publishes now asks `plan.sh` again before it publishes.
+  - **Late runs.** An older version whose gate finished late could publish after a newer one, take the Latest badge, or fail on npm. It is now `superseded` and publishes nothing.
+  - **`tag:` parts.** A `tag:` part could be built from a later commit than its tag. It is now built from the tag's commit.
+  - **Smaller fixes:**
+    - the actionlint test now runs with shellcheck;
+    - the installer reads GitHub's JSON with mawk 1.3.3 too, uses public links when only wget is present, and skips drafts and pre-releases;
+    - `add.sh` keeps `&` and `\` in a value;
+    - a GitHub Packages answer without a package document stops the check;
+    - with several parts, the root changelog is read only when named.
+- **A first review before release fixed eleven problems.** The two serious ones:
   - The tag could land on a later commit than the one published, because GitHub sets `GITHUB_SHA` itself; the release script now reads `RELEASE_SHA`.
   - A `tag:` part read a newer tag than its commit holds; it now reads `git tag --merged HEAD`.
 - **Tests.**
-  - `project-setup`'s `test_release.py` (41 tests) runs the release scripts against a local HTTP registry and, read-only, the live registries. It also covers `ctl release status` and the `releases` rule of `ctl check`.
-  - `project-release`'s `tests/test_project_release.py` (37 tests) checks every workflow for pins, permissions, the scripts it runs and `actionlint`. It runs `add.sh` on a scratch repo, and runs the installer under dash against a fake GitHub on each system, including a wrong checksum.
+  - `project-setup`'s `test_release.py` (48 tests) runs the release scripts against a local HTTP registry and, read-only, the live registries. It also covers `ctl release status` and the `releases` rule of `ctl check`.
+  - `project-release`'s `tests/test_project_release.py` (55 tests) checks every workflow for pins, permissions, secrets, the scripts it runs, and `actionlint` with `shellcheck`. It runs `add.sh` on a scratch repo, and runs the installer under dash against a fake GitHub on each system, including a wrong checksum, a private repository whose API redirects to a second host, a download cut short, drafts, and mawk, nawk and BusyBox awk.
   - `merge.test.ts` checks the new last line of `ctl merge`.
-  - Not tested: a real publish, and the macOS and Windows build rows, which need a run on GitHub.
+  - Not tested: a real publish, the macOS and Windows build rows, Apple signing and notarization, and an image's first release on ghcr.io, which all need a run on GitHub.
 - **Upgrading.** A project on 0.27 needs no change. To add CI or releases, take `scripts/release/`, `scripts/config/check.sh` and the `release` lines of `ctl` from the template, then run `add.sh`.
 
 ## 0.27.0

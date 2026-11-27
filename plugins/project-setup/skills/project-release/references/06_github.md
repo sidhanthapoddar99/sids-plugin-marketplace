@@ -9,11 +9,26 @@
 | `persist-credentials: false` on every checkout | The token does not stay on disk for later steps to read |
 | No secret in a workflow that runs on `pull_request` | A fork's pull request runs code nobody has reviewed |
 | `workflow_run` releases check `event == 'push'` | A gate run for a pull request never releases |
-| One concurrency group per release workflow, never cancelled; a run that will skip waits in a group of its own | Two runs never publish at once, a run in the middle of publishing is never killed, and GitHub, which keeps one queued run per group, never drops a run that releases for one that does nothing |
+| One concurrency group per release workflow file (`github.workflow_ref`, not the name), never cancelled; a run that will skip waits in a group of its own | Two runs never publish at once, a run in the middle of publishing is never killed, and GitHub, which keeps one queued run per group, never drops a run that releases for one that does nothing |
 | An environment only where the plan allows it | GitHub Free allows environments in public repositories only. Pro and Team allow them in private repositories too, but required reviewers stay public-only on those plans |
-| `actionlint` passes | It catches a wrong expression or permission before GitHub does |
+| `actionlint` passes, with `shellcheck` installed | It catches a wrong expression or permission before GitHub does, and with `shellcheck` it checks each `run:` script too; without it, actionlint skips the scripts silently |
+| Something keeps the pins current | A pin never moves by itself, so a pinned action never gets its security fixes unless something proposes the new commit |
 
-The workflow files in this skill pass `actionlint`, and this skill's `tests/test_project_release.py` checks the pins, the permissions and the scripts each one runs. `ctl check` refuses an action that is not pinned to a full commit. The registries' setup steps above cannot be tested without publishing, so test a new release workflow once with a throwaway version before trusting it.
+To keep the pins current, add `.github/dependabot.yml` on the user's word. Dependabot opens a pull request that moves each pin and its version comment, and the gate checks it like any other change:
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+```
+
+The workflow files in this skill pass `actionlint` with `shellcheck`, and this skill's `tests/test_project_release.py` checks the pins, the permissions and the scripts each one runs. `ctl check` refuses an action that is not pinned to a full commit. The registries' setup steps above cannot be tested without publishing, so test a new release workflow once with a throwaway version before trusting it.
 
 ## GitHub limits
 

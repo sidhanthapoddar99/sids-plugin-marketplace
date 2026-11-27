@@ -17,7 +17,7 @@ Ask in two batches. Flag the default for each. Confirm before writing anything.
 
 1. Backends: how many, which language each, and what they coordinate through?
 2. Does any surface need its own identity plane, such as operator versus user? A different look is not a yes.
-3. Frontends: how many, which kind each? Theme both modes or light only? Any non-web surface: desktop, mobile, PWA?
+3. Frontends: how many, which kind each? Theme both modes or light only? Any non-web surface: desktop, mobile, PWA? (A desktop app: `17_desktop.md`.)
 4. Which data engines does the requirement need?
 5. Which external pieces already exist, such as a hosted Postgres or a host proxy?
 6. When Python is present: ML or app?

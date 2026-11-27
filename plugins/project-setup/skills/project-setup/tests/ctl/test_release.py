@@ -67,12 +67,36 @@ def run(root: Path, script: str, *args: str, env: dict | None = None) -> subproc
 
 # ── versions.sh --current and --tag ──────────────────────────────────────────────────────────────
 
-def test_one_part_reads_its_manifest_and_tags_v_version(tmp_path):
+def test_one_part_reads_its_manifest_and_tags_by_its_name(tmp_path):
     root = repo(tmp_path, "web apps/web/package.json")
     put(root, "apps/web/package.json", '{ "name": "web", "version": "1.2.3", "dependencies": { "x": "9.9.9" } }\n')
     commit(root)
     assert run(root, "versions.sh", "--current", "web").stdout == "1.2.3\n"
-    assert run(root, "versions.sh", "--tag", "web").stdout == "v1.2.3\n"
+    assert run(root, "versions.sh", "--tag", "web").stdout == "web/v1.2.3\n"
+
+
+def test_adding_a_second_part_keeps_the_first_parts_tag_name(tmp_path):
+    root = repo(tmp_path, "web apps/web/package.json")
+    put(root, "apps/web/package.json", '{ "name": "web", "version": "1.2.3" }\n')
+    commit(root)
+    before = run(root, "versions.sh", "--tag", "web").stdout
+    versions = root / "scripts/release/versions.sh"
+    versions.write_text(versions.read_text().replace('  "web apps/web/package.json"\n', '  "web apps/web/package.json"\n  "api apps/api/pyproject.toml"\n'))
+    put(root, "apps/api/pyproject.toml", '[project]\nname = "api"\nversion = "0.1.0"\n')
+    commit(root, "a second part")
+    assert run(root, "versions.sh", "--tag", "web").stdout == before == "web/v1.2.3\n"
+
+
+def test_newest_reads_every_tag_of_the_part_on_any_commit(tmp_path):
+    root = repo(tmp_path, "web apps/web/package.json", "cli tag:apps/cli/v apps/cli")
+    put(root, "apps/web/package.json", '{ "name": "web", "version": "1.2.3" }\n')
+    put(root, "apps/cli/main.go", "package main\n")
+    commit(root)
+    assert run(root, "versions.sh", "--newest", "web").stdout == ""
+    for tag in ("web/v1.2.3", "web/v1.10.0", "web/v1.9.9", "web/vx", "apps/cli/v3.0.0"):
+        git(root, "tag", tag)
+    assert run(root, "versions.sh", "--newest", "web").stdout == "1.10.0\n"
+    assert run(root, "versions.sh", "--newest", "cli").stdout == "3.0.0\n"
 
 
 def test_several_parts_tag_by_part_and_a_tag_part_reads_its_newest_tag(tmp_path):
@@ -326,7 +350,7 @@ def gh_calls(env: dict) -> list[list[str]]:
 def test_a_new_release_gets_its_tag_its_changelog_section_and_its_files(tmp_path, registry):
     root, env = release_repo(tmp_path, registry)
     put(root, "dist/web.tgz", "x")
-    result = run(root, "github-release.sh", "web", "dist/web.tgz", env=env)
+    result = run(root, "github-release.sh", "web", "--changelog", "CHANGELOG.md", "dist/web.tgz", env=env)
     assert result.returncode == 0, result.stderr
     [call] = gh_calls(env)
     # The target is RELEASE_SHA, never the GITHUB_SHA that GitHub sets to the newest commit.
@@ -340,6 +364,25 @@ def test_without_a_section_github_writes_the_notes_and_not_latest_is_passed(tmp_
     assert run(root, "github-release.sh", "cli", "--not-latest", env=env).returncode == 0
     [call] = gh_calls(env)
     assert call[2] == "cli/v0.5.0" and "--generate-notes" in call and "--latest=false" in call
+
+
+def test_with_several_parts_the_root_changelog_is_read_only_when_named(tmp_path, registry):
+    root, env = release_repo(tmp_path, registry)
+    put(root, "CHANGELOG.md", "## 0.5.0\nweb's own 0.5.0, not cli's\n")
+    commit(root)
+    env["RELEASE_SHA"] = git(root, "rev-parse", "HEAD")
+    assert run(root, "github-release.sh", "cli", env=env).returncode == 0
+    [call] = gh_calls(env)
+    assert "--generate-notes" in call and not any(a.startswith("NOTES=") for a in call)
+
+
+def test_an_older_version_released_late_never_takes_the_latest_badge(tmp_path, registry):
+    root, env = release_repo(tmp_path, registry)
+    git(root, "tag", "web/v1.3.0")      # a newer version released first
+    result = run(root, "github-release.sh", "web", env=env)
+    assert result.returncode == 0 and "1.3.0 is tagged already" in result.stderr
+    [call] = gh_calls(env)
+    assert "--latest=false" in call
 
 
 def test_an_existing_release_is_left_alone_and_its_files_are_not_looked_for(tmp_path, registry):
@@ -361,6 +404,47 @@ def test_a_new_release_refuses_a_missing_file_an_unknown_answer_and_a_bare_shell
         bare = run(root, "github-release.sh", "web", env={k: v for k, v in env.items() if k != key})
         assert bare.returncode == 1 and key in bare.stderr
     assert gh_calls(env) == []
+
+
+# ── plan.sh ──────────────────────────────────────────────────────────────────────────────────────
+
+def plan(root: Path, *args: str, env: dict) -> dict:
+    result = run(root, "plan.sh", *args, env=env)
+    assert result.returncode == 0, result.stderr
+    return dict(line.split("=", 1) for line in result.stdout.splitlines())
+
+
+def test_plan_says_new_published_or_superseded_and_which_commit_to_build(tmp_path, registry):
+    root, env = release_repo(tmp_path, registry)
+    env = {**env, "CRATES_URL": registry.url}
+    head = git(root, "rev-parse", "HEAD")
+    assert plan(root, "web", "github-release", env=env) == \
+        {"sha": head, "version": "1.2.3", "tag": "web/v1.2.3", "state": "new"}
+    registry.answers["/repos/acme/tool/releases/tags/web/v1.2.3"] = (200, "{}")
+    assert plan(root, "web", "github-release", env=env)["state"] == "published"
+    registry.answers["/api/v1/crates/web/1.2.3"] = (404, "{}")
+    assert plan(root, "web", "crate", "web", env=env)["state"] == "new"
+    git(root, "tag", "web/v1.10.0")     # higher, by number and not by text
+    assert plan(root, "web", "crate", "web", env=env)["state"] == "superseded"
+
+
+def test_plan_builds_a_tagged_version_from_its_tag_not_from_a_later_commit(tmp_path, registry):
+    root = repo(tmp_path, "cli tag:apps/cli/v apps/cli")
+    put(root, "apps/cli/main.go", "package main\n")
+    commit(root, "one")
+    git(root, "tag", "apps/cli/v1.4.0")
+    tagged = git(root, "rev-parse", "HEAD")
+    put(root, "apps/cli/more.go", "package main\n")
+    commit(root, "two, with no new tag")
+    env = {"GH_TOKEN": "t", "GITHUB_REPOSITORY": "acme/tool", "GITHUB_API_URL": registry.url}
+    got = plan(root, "cli", "github-release", env=env)
+    assert got["sha"] == tagged and got["version"] == "1.4.0" and got["state"] == "new"
+
+
+def test_plan_refuses_an_unknown_kind_and_a_registry_kind_with_no_name(tmp_path, registry):
+    root, env = release_repo(tmp_path, registry)
+    assert "unknown kind" in run(root, "plan.sh", "web", "maven", env=env).stderr
+    assert "needs the part's name" in run(root, "plan.sh", "web", "npm", env=env).stderr
 
 
 # ── ctl release status and ctl check ─────────────────────────────────────────────────────────────
@@ -405,8 +489,8 @@ def test_release_status_reports_each_part_its_tag_and_both_answers(tmp_path, reg
     registry.answers["/api/v1/crates/engine/2.0.1"] = (200, "{}")
     result = ctl(root, "release", "status", env={"CRATES_URL": registry.url, "GITHUB_API_URL": registry.url})
     assert result.returncode == 0, result.stderr
-    assert "engine  crate  2.0.1  v2.0.1  registry: published  release: no" in result.stdout
-    assert ("/repos/acme/tool/releases/tags/v2.0.1", "Bearer t") in registry.seen
+    assert "engine  crate  2.0.1  engine/v2.0.1  registry: published  release: no" in result.stdout
+    assert ("/repos/acme/tool/releases/tags/engine/v2.0.1", "Bearer t") in registry.seen
 
 
 def test_release_status_names_what_it_cannot_tell_and_never_stops_on_it(tmp_path, registry):

@@ -49,7 +49,7 @@ Rules
             <n>_<name>.sql with the same bytes · a file the default branch does not have sorts
             after every file it has
   releases  each .github/workflows/release-*.yml names, in its env, a PART that VERSION_PARTS knows
-            and a RELEASE kind (npm crate pypi image files), with no <placeholder> left in its env ·
+            and a RELEASE kind (npm crate pypi image files desktop), with no <placeholder> left in its env ·
             every action in .github/workflows/ is pinned to a full commit, because a tag can be moved
             to other code
   compose   no ports: in any config (docker/compose.<name>.yaml) — only a modifier publishes ·

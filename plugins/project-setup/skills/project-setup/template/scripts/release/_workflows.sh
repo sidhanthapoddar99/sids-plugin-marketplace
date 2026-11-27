@@ -1,14 +1,15 @@
 # release/_workflows.sh — read the repo's release workflows. SOURCE this, do not execute it.
+# shellcheck shell=bash
 # `ctl release status` and `ctl check` read them here, so the two agree on what a workflow releases.
 #
 # A release workflow is .github/workflows/release-*.yml, copied from the project-release skill. Its
 # top-level env says what it publishes, one `  KEY: value` line each:
 #   PART      the part's name in VERSION_PARTS
-#   RELEASE   npm · crate · pypi · image · files
+#   RELEASE   npm · crate · pypi · image · files · desktop
 #   and the name the registry knows: DIR (npm: the folder of package.json), NPM_REGISTRY, CRATE,
-#   PROJECT, IMAGE. A files release needs none: its release is the GitHub Release.
+#   PROJECT, IMAGE. A files or desktop release needs none: its release is the GitHub Release.
 
-RELEASE_KINDS="npm crate pypi image files"
+RELEASE_KINDS="npm crate pypi image files desktop"
 
 # release_workflows — each release workflow's path, one per line, sorted; nothing when there is none.
 release_workflows() {
@@ -40,7 +41,7 @@ workflow_registry_name() {
     crate) workflow_env "$f" CRATE ;;
     pypi) workflow_env "$f" PROJECT ;;
     image) workflow_env "$f" IMAGE ;;
-    files) github_repository || { echo "no GitHub origin remote"; return 1; } ;;
+    files|desktop) github_repository || { echo "no GitHub origin remote"; return 1; } ;;
     *) echo "RELEASE is '${kind}', not one of: $RELEASE_KINDS"; return 1 ;;
   esac
 }

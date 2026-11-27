@@ -23,7 +23,7 @@ permissions:
 # will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
 # a run that releases.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow_ref || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -58,19 +58,20 @@ jobs:
           cache: false
       - id: plan
         run: |
-          sha=$(git rev-parse HEAD)
           version=$(bash scripts/release/versions.sh --current "$PART")
           # The crate must be this part, before the registry is asked about it.
           got=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg c "$CRATE" '.packages[] | select(.name == $c) | .version') \
             || { echo "::error::no crate $CRATE under $DIR"; exit 1; }
           [[ $got == "$version" ]] || { echo "::error::the crate $CRATE is $got, but $PART is $version; CRATE names another part's crate"; exit 1; }
-          state=$(bash scripts/release/published.sh crate "$CRATE" "$version")
-          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
-          echo "$CRATE $version is $state"
+          bash scripts/release/plan.sh "$PART" crate "$CRATE" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: plan
     if: needs.plan.outputs.state == 'new'
+    outputs:
+      # published once this job published it, or found it published; superseded when a higher version
+      # was tagged since the plan. The release job tags only a published version.
+      state: ${{ steps.again.outputs.state == 'new' && 'published' || steps.again.outputs.state }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # [ADAPT] environment: release — on a public repository, or on Pro or Team, to make a person approve
@@ -82,13 +83,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0             # the tags, for the second plan
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           install_args: rust
+      - id: again
+        # "Re-run failed jobs" keeps the plan job's old answer, so ask again: a version uploaded by a
+        # run that failed after, or superseded since, is not published twice.
+        run: bash scripts/release/plan.sh "$PART" crate "$CRATE" | grep '^state=' >> "$GITHUB_OUTPUT"
       - id: auth
+        if: steps.again.outputs.state == 'new'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish
+        if: steps.again.outputs.state == 'new'
         working-directory: ${{ env.DIR }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
@@ -96,7 +104,7 @@ jobs:
 
   release:
     needs: [plan, publish]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((needs.publish.result == 'success' && needs.publish.outputs.state == 'published') || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

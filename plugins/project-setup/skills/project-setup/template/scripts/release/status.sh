@@ -56,7 +56,7 @@ for f in "${files[@]}"; do
   if name=$(workflow_registry_name "$f"); then
     case $kind in
       npm) registry=$(NPM_REGISTRY=$(workflow_env "$f" NPM_REGISTRY) ask npm "$name" "$version") ;;
-      files) registry="the GitHub Release" ;;
+      files|desktop) registry="the GitHub Release" ;;
       *) registry=$(ask "$kind" "$name" "$version") ;;
     esac
   else registry="unknown ($name)"; fi

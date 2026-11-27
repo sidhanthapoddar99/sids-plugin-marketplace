@@ -55,7 +55,7 @@ case $kind in
       code=$(curl -sS -o "$body" -w '%{http_code}' --retry 3 --max-time 60 -A "$UA" ${auth[@]+"${auth[@]}"} "$registry/$encoded" 2>/dev/null || true)
       case $code in
         200) # jq -e: 0 the version is there, 1 it is not, anything else the answer is no package document.
-             rc=0; jq -e --arg v "$version" '.versions[$v]' "$body" >/dev/null 2>&1 || rc=$?
+             rc=0; jq -e --arg v "$version" 'if (type == "object" and (.versions | type) == "object") then .versions[$v] else error("no package document") end' "$body" >/dev/null 2>&1 || rc=$?
              case $rc in 0) echo published ;; 1) echo new ;; *) die "$registry answered 200 without a package document for $name" ;; esac ;;
         *) answer "$code" "$registry" ;;
       esac

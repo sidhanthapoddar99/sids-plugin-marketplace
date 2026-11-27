@@ -1,0 +1,302 @@
+# release-desktop — publish a GPUI desktop app as files on a GitHub Release: one .dmg for macOS (a
+# universal app, Apple Silicon and Intel, signed and notarized), a .zip for Windows, and a .tar.gz
+# per Linux machine. Copy it with the project-release skill's scripts/add.sh, on the user's word, fill
+# the [ADAPT] values, add the secrets, and record it in AGENTS.md (project-release
+# references/07_desktop.md). A Tauri app ships with tauri-action instead.
+#
+# It runs after the gate passes on the default branch, or by hand. The version is the part's version
+# as ctl merge set it, and the release is the publish: a version whose release exists is never built
+# again, so a rerun is safe.
+#
+# Files: <part>-<version>-darwin-universal.dmg, <part>-<version>-windows-amd64.zip, and
+# <part>-<version>-linux-<arch>.tar.gz with the program at its top, which the curl installer
+# (scripts/release/install-<part>.sh) installs on Linux. SHA256SUMS lists them all.
+name: release-desktop
+
+on:
+  workflow_run:
+    workflows: [gate]
+    types: [completed]
+    branches: [main]           # [ADAPT] the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time publishes, keyed on this file. GitHub keeps one queued run per group and drops the
+# older, so a run that will skip everything (a red gate, a pull request's gate) waits in a group of its
+# own and never drops a run that releases.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow_ref || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
+  RELEASE: desktop                      # what this file publishes; ctl release status and ctl check read it
+  BIN: <program>                        # [ADAPT] the program's file name, without .exe
+  DIR: apps/desktop                     # [ADAPT] the app's crate
+  APP_NAME: <app-name>                  # [ADAPT] the name people see: the .app, the menu bar, the menu entry
+  BUNDLE_ID: <com.example.app>          # [ADAPT] reverse-DNS; never change it after the first release
+  MACOS_SIGN: "yes"                     # [ADAPT] yes: sign and notarize, with the APPLE_* secrets; no: macOS refuses to open the app by double-click
+  MACOS_MIN: "11.0"                     # [ADAPT] the oldest macOS the app supports
+
+jobs:
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0             # the tags: the plan reads them
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/plan.sh "$PART" github-release >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    strategy:
+      fail-fast: true
+      matrix:
+        # GPUI links the system's windowing libraries, so the program needs the glibc of the runner it was
+        # built on, or newer: 2.39 on Ubuntu 24.04 (Ubuntu 24.04, Debian 13, Fedora 40 and later).
+        include:
+          - { arch: amd64, runner: ubuntu-24.04,     target: x86_64-unknown-linux-gnu }
+          - { arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: rust
+      - name: Install GPUI's build packages
+        # [ADAPT] add what the app's own crates need. Zed's script/linux lists the full set Zed uses.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config cmake clang libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan1
+      - name: Build
+        working-directory: ${{ env.DIR }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --target "$TARGET" --bin "$BIN"
+          out="$RUNNER_TEMP/out"; mkdir -p "$out" "$GITHUB_WORKSPACE/dist"
+          cp "$RUNNER_TEMP/target/$TARGET/release/$BIN" "$out/"
+          # The menu entry and its icon travel beside the program, for a person who installs by hand.
+          for f in "bundle/linux/$BIN.desktop" "bundle/linux/$BIN.png"; do [[ ! -f $f ]] || cp "$f" "$out/"; done
+          tar -C "$out" -czf "$GITHUB_WORKSPACE/dist/$PART-$VERSION-linux-$ARCH.tar.gz" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: rust
+      - name: Build one universal program
+        working-directory: ${{ env.DIR }}
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MIN }}
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            rustup target add "$target"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --target "$target" --bin "$BIN"
+          done
+          lipo -create -output "$RUNNER_TEMP/$BIN" \
+            "$RUNNER_TEMP/target/aarch64-apple-darwin/release/$BIN" "$RUNNER_TEMP/target/x86_64-apple-darwin/release/$BIN"
+      - name: Make the app
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          app="$RUNNER_TEMP/dmg/$APP_NAME.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "$RUNNER_TEMP/$BIN" "$app/Contents/MacOS/$BIN"
+          icon=""
+          if [[ -f $DIR/bundle/macos/AppIcon.icns ]]; then cp "$DIR/bundle/macos/AppIcon.icns" "$app/Contents/Resources/"; icon=AppIcon
+          else echo "::warning::$DIR/bundle/macos/AppIcon.icns is missing, so the app shows a blank icon"; fi
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>$BIN</string>
+            <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+            <key>CFBundleName</key><string>$APP_NAME</string>
+            <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+            <key>CFBundleIconFile</key><string>$icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$VERSION</string>
+            <key>LSMinimumSystemVersion</key><string>$MACOS_MIN</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          plutil -lint "$app/Contents/Info.plist"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"   # the drag-to-install target in the .dmg
+      - name: Sign, package and notarize
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          # [ADAPT] repository secrets, read only by this step. Their setup: references/07_desktop.md.
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}           # base64 of the Developer ID Application .p12
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}                     # the App Store Connect API key's .p8 text
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          app="$RUNNER_TEMP/dmg/$APP_NAME.app"
+          dmg="$GITHUB_WORKSPACE/dist/$PART-$VERSION-darwin-universal.dmg"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          if [[ $MACOS_SIGN != yes ]]; then
+            echo "::warning::MACOS_SIGN is '$MACOS_SIGN', so the app is not signed and macOS blocks it on first open"
+            hdiutil create -volname "$APP_NAME" -srcfolder "$RUNNER_TEMP/dmg" -fs HFS+ -format UDZO "$dmg"
+            exit 0
+          fi
+          for v in APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [[ -n ${!v} ]] || { echo "::error::the secret $v is not set; set it, or MACOS_SIGN: \"no\""; exit 1; }
+          done
+          # A keychain of its own, for this job only, holding the Developer ID certificate.
+          keychain="$RUNNER_TEMP/signing.keychain-db"; password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          # shellcheck disable=SC2046 # the list is one path per line, each quoted by security itself
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')
+          [[ -n $identity ]] || { echo "::error::APPLE_CERTIFICATE_P12 holds no Developer ID Application certificate"; exit 1; }
+          # The hardened runtime is what notarization requires. [ADAPT] --entitlements <file> for an app
+          # that needs one, such as the microphone or a JIT.
+          codesign --force --options runtime --timestamp --sign "$identity" "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          hdiutil create -volname "$APP_NAME" -srcfolder "$RUNNER_TEMP/dmg" -fs HFS+ -format UDZO "$dmg"
+          codesign --force --timestamp --sign "$identity" "$dmg"
+          key="$RUNNER_TEMP/AuthKey.p8"; printf '%s' "$APPLE_API_KEY_P8" > "$key"
+          result=$(xcrun notarytool submit "$dmg" --key "$key" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+            --wait --timeout 1h --output-format json)
+          rm -f "$key"
+          status=$(jq -r .status <<<"$result")
+          if [[ $status != Accepted ]]; then
+            echo "::error::notarization says $status; its log follows"
+            printf '%s' "$APPLE_API_KEY_P8" > "$key"
+            xcrun notarytool log "$(jq -r .id <<<"$result")" --key "$key" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" || true
+            rm -f "$key"; exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-darwin-universal
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.state == 'new'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: rust
+      - name: Build
+        working-directory: ${{ env.DIR }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --target x86_64-pc-windows-msvc --bin "$BIN"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          # [ADAPT] sign $BIN.exe here, before it is zipped: Azure Artifact Signing (references/07_desktop.md).
+          (cd "$RUNNER_TEMP/target/x86_64-pc-windows-msvc/release" \
+            && 7z a -tzip -bso0 "$GITHUB_WORKSPACE/dist/$PART-$VERSION-windows-amd64.zip" "$BIN.exe")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows-amd64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [plan, linux, macos, windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success') || (needs.linux.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - if: needs.linux.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: desktop-*
+          merge-multiple: true
+      - name: Write the checksums
+        if: needs.linux.result == 'success'
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS
+      - name: Tag the version and create its GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        # A release that exists already needs no files. [ADAPT] --changelog <file> for a part with its own.
+        run: bash scripts/release/github-release.sh "$PART" dist/*

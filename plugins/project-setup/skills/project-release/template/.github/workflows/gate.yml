@@ -39,6 +39,10 @@ jobs:
         with:
           install: false
           cache_save_post: true
+      # [ADAPT] a GPUI desktop app: its Linux build packages, the list release-desktop.yml installs
+      # (references/07_desktop.md). Uncomment both lines.
+      # - name: Install GPUI's build packages
+      #   run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config cmake clang libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan1
       - name: Set up the repo
         run: ./ctl setup
       - name: Run the gate

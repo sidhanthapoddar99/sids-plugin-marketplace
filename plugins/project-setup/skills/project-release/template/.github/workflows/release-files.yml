@@ -26,7 +26,7 @@ permissions:
 # will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
 # a run that releases.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow_ref || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -63,13 +63,7 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sha=$(git rev-parse HEAD)
-          version=$(bash scripts/release/versions.sh --current "$PART")
-          tag=$(bash scripts/release/versions.sh --tag "$PART")
-          state=$(bash scripts/release/published.sh github-release "$GITHUB_REPOSITORY" "$tag")
-          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
-          echo "$PART $version is $state"
+        run: bash scripts/release/plan.sh "$PART" github-release >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -77,14 +71,17 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # [ADAPT] one row per file people download. Rust builds each on its own native runner. Go
+        # [ADAPT] one row per file people download; drop a row nobody needs. Rust builds each linux row
+        # on its own native runner, and both macOS rows on the arm64 one. Linux builds use musl, so the
+        # program is static and runs on any Linux; a *-linux-gnu target would need the runner's glibc
+        # (2.39 on Ubuntu 24.04) or newer, which Debian 12, Ubuntu 22.04 and RHEL 9 lack. Go
         # cross-compiles, so a Go part may run every row on ubuntu-24.04: macOS minutes cost ten times
-        # Linux minutes in a private repository. A Rust binary for linux built on Ubuntu 24.04 needs
-        # glibc 2.39 or newer; a *-linux-musl target runs on any Linux but needs musl-tools.
+        # Linux minutes in a private repository.
         include:
-          - { os: linux,   arch: amd64, runner: ubuntu-24.04,     target: x86_64-unknown-linux-gnu }
-          - { os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: linux,   arch: amd64, runner: ubuntu-24.04,     target: x86_64-unknown-linux-musl }
+          - { os: linux,   arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: darwin,  arch: arm64, runner: macos-15,         target: aarch64-apple-darwin }
+          - { os: darwin,  arch: amd64, runner: macos-15,         target: x86_64-apple-darwin }
           - { os: windows, arch: amd64, runner: windows-2025,     target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -114,6 +111,9 @@ jobs:
           case $TOOL in
             rust)
               # The crate's version is the part's, so the program prints it with env!("CARGO_PKG_VERSION").
+              rustup target add "$TARGET"
+              # musl-gcc builds a crate's C code (ring, zstd) for musl.
+              [[ $TARGET != *-musl ]] || { sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools; }
               CARGO_TARGET_DIR="$RUNNER_TEMP/target" cargo build --release --locked --target "$TARGET" --bin "$BIN"
               cp "$RUNNER_TEMP/target/$TARGET/release/$BIN$exe" "$out/" ;;
             go)

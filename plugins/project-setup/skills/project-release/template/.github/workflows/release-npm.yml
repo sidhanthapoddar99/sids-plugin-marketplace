@@ -25,7 +25,7 @@ permissions:
 # will skip everything (a red gate, a pull request's gate) waits in a group of its own and never drops
 # a run that releases.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow || github.run_id }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) && github.workflow_ref || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -64,21 +64,21 @@ jobs:
         env:
           NPM_TOKEN: ${{ github.token }}      # read access for GitHub Packages; npmjs.com ignores a public read
         run: |
-          sha=$(git rev-parse HEAD)
           version=$(bash scripts/release/versions.sh --current "$PART")
           name=$(jq -er .name "$DIR/package.json")
           manifest=$(jq -er .version "$DIR/package.json")
           [[ $manifest == "$version" ]] || { echo "::error::$DIR/package.json says $manifest, but $PART is $version; DIR names another part's package"; exit 1; }
           [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
-          state=$(bash scripts/release/published.sh npm "$name" "$version")
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          NAME=$name
-          printf 'sha=%s\nversion=%s\nstate=%s\n' "$sha" "$version" "$state" >> "$GITHUB_OUTPUT"
-          echo "$NAME $version is $state"
+          bash scripts/release/plan.sh "$PART" npm "$name" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: plan
     if: needs.plan.outputs.state == 'new'
+    outputs:
+      # published once this job published it, or found it published; superseded when a higher version
+      # was tagged since the plan. The release job tags only a published version.
+      state: ${{ steps.again.outputs.state == 'new' && 'published' || steps.again.outputs.state }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # [ADAPT] environment: npm — on a public repository, or on Pro or Team, to make a person approve
@@ -91,19 +91,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0             # the tags, for the second plan
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           install_args: bun
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: again
+        # "Re-run failed jobs" keeps the plan job's old answer, so ask again: a version uploaded by a
+        # run that failed after, or superseded since, is not published twice.
+        env:
+          NPM_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.plan.outputs.name }}
+        run: |
+          [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
+          bash scripts/release/plan.sh "$PART" npm "$NAME" | grep '^state=' >> "$GITHUB_OUTPUT"
+      - if: steps.again.outputs.state == 'new'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: <version>   # [ADAPT] Node 24 or later: its npm is 11.5.1 or later, which trusted publishing needs
       - name: Build the package
+        if: steps.again.outputs.state == 'new'
         working-directory: ${{ env.DIR }}
         run: |
           bun install --frozen-lockfile
           bun run build              # [ADAPT] the package's build script; remove it for a package with none
       - name: Publish
+        if: steps.again.outputs.state == 'new'
         working-directory: ${{ env.DIR }}
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
@@ -113,6 +126,7 @@ jobs:
             echo "::error::npm $npm_version cannot publish by trusted publishing; set a Node whose npm is 11.5.1 or later"; exit 1
           fi
           if [[ $NPM_REGISTRY == https://npm.pkg.github.com ]]; then
+            # shellcheck disable=SC2016 # single quotes on purpose: npm expands ${NODE_AUTH_TOKEN} itself
             printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
             NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --registry "$NPM_REGISTRY"
           else
@@ -123,7 +137,7 @@ jobs:
 
   release:
     needs: [plan, publish]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((needs.publish.result == 'success' && needs.publish.outputs.state == 'published') || (needs.publish.result == 'skipped' && needs.plan.outputs.state == 'published')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

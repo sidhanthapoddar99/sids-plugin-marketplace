@@ -11,6 +11,7 @@
 #   pypi      the same                                      <part>; DIR=, PROJECT=
 #   image     the same                                      <part>; IMAGE=, CONTEXT=, DOCKERFILE=, …
 #   files     the same                                      <part>; TOOL=, BIN=, DIR=
+#   desktop   the same                                      <part>; BIN=, DIR=, APP_NAME=, BUNDLE_ID=
 #   install   scripts/release/install-<part>.sh             <part>; BIN=; REPO= when origin is not GitHub
 #
 # A KEY=value sets that key of the workflow's env (or the installer's REPO, PART, BIN). The default
@@ -28,7 +29,7 @@ while (( $# )); do case "$1" in
   -*) die "unknown flag $1" ;;
   *) if [[ -z $kind ]]; then kind=$1; elif [[ -z $part ]]; then part=$1; else die "one kind and one part"; fi ;;
 esac; shift; done
-[[ -n $kind ]] || die "usage: add.sh <gate|npm|crate|pypi|image|files|install> [<part>] [KEY=value…] [--repo <path>]"
+[[ -n $kind ]] || die "usage: add.sh <gate|npm|crate|pypi|image|files|desktop|install> [<part>] [KEY=value…] [--repo <path>]"
 repo=$(cd "$repo" && pwd) || die "no folder $repo"
 [[ -x $repo/ctl && -f $repo/scripts/release/versions.sh ]] || die "$repo is not a repo made from the project-setup template (no ctl or scripts/release/versions.sh)"
 for helper in published.sh notes.sh github-release.sh _workflows.sh; do
@@ -37,9 +38,9 @@ done
 
 case $kind in
   gate) [[ -z $part ]] || die "gate takes no part"; src=.github/workflows/gate.yml; dest=$src ;;
-  npm|crate|pypi|image|files) src=.github/workflows/release-$kind.yml; dest=.github/workflows/release-$part.yml ;;
+  npm|crate|pypi|image|files|desktop) src=.github/workflows/release-$kind.yml; dest=.github/workflows/release-$part.yml ;;
   install) src=scripts/release/install.sh; dest=scripts/release/install-$part.sh ;;
-  *) die "unknown kind $kind; one of: gate npm crate pypi image files install" ;;
+  *) die "unknown kind $kind; one of: gate npm crate pypi image files desktop install" ;;
 esac
 if [[ $kind != gate ]]; then
   [[ $part =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "$kind needs the part's name, as VERSION_PARTS lists it"
@@ -62,7 +63,8 @@ set_line() {
   local key=$1 value=$2 found
   found=$(grep -cE "^${key}" <<<"$text" || true)
   (( found )) || return 1
-  text=$(awk -v key="$key" -v value="$value" '
+  text=$(KEY=$key VALUE=$value awk '
+    BEGIN { key = ENVIRON["KEY"]; value = ENVIRON["VALUE"] }
     !done && $0 ~ "^" key {
       match($0, "^" key "[[:space:]]*"); head = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
       comment = ""; if (match(rest, /[[:space:]]+#.*/)) comment = substr(rest, RSTART)
@@ -80,12 +82,16 @@ if [[ $kind == install ]]; then
     set_line "$key=" "$(quote_sh "${s#*=}")" || die "the installer has no $key; it takes REPO, PART and BIN"
   done
   bin=$(sed -n 's/^BIN="\([^"]*\)".*/\1/p' <<<"$text")
-  text=${text//<part>/$part}
-  [[ $bin == '<program>' ]] || text=${text//<program>/$bin}
-  text=${text//<branch>/$branch}
-  [[ -z $gh_repo ]] || text=${text//<owner>\/<repo>/$gh_repo}
+  text=${text//<part>/"$part"}
+  [[ $bin == '<program>' ]] || text=${text//<program>/"$bin"}
+  text=${text//<branch>/"$branch"}
+  [[ -z $gh_repo ]] || text=${text//<owner>\/<repo>/"$gh_repo"}
 else
-  text=$(sed -E "s/^(    branches: )\[main\]/\1[$branch]/" <<<"$text")
+  # index and substr, not sub: a branch name may hold & or \, which sub would read as its own.
+  text=$(B=$branch awk '/^    branches: \[main\]/ { i = index($0, "[main]"); $0 = substr($0, 1, i - 1) "[" ENVIRON["B"] "]" substr($0, i + 6) } { print }' <<<"$text")
+  # Each release workflow is named for its part, because GitHub shows runs by name, and two parts of
+  # one kind must not look alike.
+  [[ $kind == gate ]] || text=$(sed -E "s/^name: release-$kind\$/name: release-$part/" <<<"$text")
   [[ -z $part ]] || set_line '  PART:' "$part"
   for s in ${sets[@]+"${sets[@]}"}; do
     key=${s%%=*}; [[ $key == BRANCH ]] && continue
@@ -97,6 +103,9 @@ mkdir -p "$(dirname "$repo/$dest")"
 printf '%s\n' "$text" > "$repo/$dest"
 [[ $kind != install ]] || chmod 755 "$repo/$dest"
 printf 'add: wrote %s\n' "$dest"
-left=$(grep -nE '<[A-Za-z][^<>]*>' "$repo/$dest" | grep -vE '^[0-9]+:#' | cut -c1-110 || true)
+# A value still to fill: a placeholder on an env key, an installer setting, or a line marked [ADAPT];
+# XML or HTML a script writes is not one.
+left=$(grep -nE '<[A-Za-z][^<>]*>' "$repo/$dest" | grep -vE '^[0-9]+:[[:space:]]*#' \
+  | grep -E '^[0-9]+:(  [A-Z_]+: |[A-Z_]+=|.*\[ADAPT\])' | cut -c1-110 || true)
 if [[ -n $left ]]; then printf 'add: still to fill in %s:\n%s\n' "$dest" "$(sed 's/^/  /' <<<"$left")"; fi
 printf 'add: record it in the "CI and releases" row of AGENTS.md; the one-time registry setup is in the project-release skill\n'

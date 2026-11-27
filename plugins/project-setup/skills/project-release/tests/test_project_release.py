@@ -39,7 +39,7 @@ RELEASE_FILES = [p for p in WORKFLOW_FILES if p.name.startswith("release-")]
 
 
 def test_the_template_holds_the_gate_and_every_release_kind():
-    assert [f.name for f in WORKFLOW_FILES] == ["gate.yml", "release-crate.yml", "release-files.yml",
+    assert [f.name for f in WORKFLOW_FILES] == ["gate.yml", "release-crate.yml", "release-desktop.yml", "release-files.yml",
                                                 "release-image.yml", "release-npm.yml", "release-pypi.yml"]
 
 
@@ -52,7 +52,13 @@ def test_every_action_is_pinned_by_commit_and_permissions_start_read_only(path):
         assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{path.name}: {ref} is not pinned to a commit"
     assert "\npermissions:\n  contents: read\n" in text
     assert "persist-credentials: false" in text
-    assert "secrets." not in text.replace("secrets.GITHUB_TOKEN", "")
+    # Only the desktop workflow reads secrets: Apple's, for signing, in the one step that signs.
+    allowed = {"GITHUB_TOKEN"} | ({"APPLE_CERTIFICATE_P12", "APPLE_CERTIFICATE_PASSWORD", "APPLE_API_KEY_P8",
+                                   "APPLE_API_KEY_ID", "APPLE_API_ISSUER"} if path.name == "release-desktop.yml" else set())
+    assert set(re.findall(r"secrets\.(\w+)", text)) <= allowed
+    if path.name == "release-desktop.yml":
+        step = text[text.index("- name: Sign, package and notarize"):text.index("- uses: actions/upload-artifact", text.index("- name: Sign, package and notarize"))]
+        assert text.count("secrets.APPLE_") == step.count("secrets.APPLE_") == 5
 
 
 @pytest.mark.parametrize("path", WORKFLOW_FILES, ids=lambda p: p.name)
@@ -69,9 +75,30 @@ def test_a_release_waits_for_the_gate_publishes_once_and_tags_after_publishing(p
     assert re.search(r"^  PART: <part>\s", text, re.M)
     assert "workflows: [gate]" in text and "github.event.workflow_run.conclusion == 'success'" in text
     assert "github.event.workflow_run.event == 'push'" in text
-    assert "scripts/release/published.sh" in text and "needs.plan.outputs.state == 'new'" in text
+    assert "bash scripts/release/plan.sh \"$PART\"" in text and "needs.plan.outputs.state == 'new'" in text
+    # The group is the file, not the name: two parts of one kind never share a queue, where GitHub
+    # would cancel the older waiting run.
+    assert "&& github.workflow_ref || github.run_id" in text and "&& github.workflow ||" not in text
     assert "RELEASE_SHA: ${{ needs.plan.outputs.sha }}" in text and "GITHUB_SHA:" not in text
     assert text.rstrip().splitlines()[-1].lstrip().startswith("run: bash scripts/release/github-release.sh")
+
+
+def test_the_desktop_workflow_names_its_linux_files_the_way_the_installer_reads_them():
+    text = (WORKFLOWS / "release-desktop.yml").read_text()
+    assert '"$GITHUB_WORKSPACE/dist/$PART-$VERSION-linux-$ARCH.tar.gz"' in text
+    assert "{ arch: amd64," in text and "{ arch: arm64," in text
+    assert "$PART-$VERSION-darwin-universal.dmg" in text and "$PART-$VERSION-windows-amd64.zip" in text
+    # A release needs all three systems built, or the version's release would lack one.
+    assert "needs.linux.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'" in text
+
+
+def test_add_writes_a_desktop_workflow(project):
+    result = add(project, "desktop", "cli", "BIN=acme", "DIR=apps/cli", "APP_NAME=Acme Notes", "BUNDLE_ID=com.acme.notes")
+    assert result.returncode == 0, result.stderr
+    text = (project / ".github/workflows/release-cli.yml").read_text()
+    assert (env_value(text, "RELEASE"), env_value(text, "BIN")) == ("desktop", "acme")
+    assert "  APP_NAME: Acme Notes " in text and "\nname: release-cli\n" in text
+    assert "still to fill" not in result.stdout
 
 
 def test_the_files_workflow_names_files_the_way_the_installer_reads_them():
@@ -79,22 +106,26 @@ def test_the_files_workflow_names_files_the_way_the_installer_reads_them():
     assert 'name="$PART-$VERSION-$OS-$ARCH"' in text and '"$GITHUB_WORKSPACE/dist/$name.tar.gz"' in text
     installer = (SKILL / "template/scripts/release/install.sh").read_text()
     assert 'suffix="-$os-$arch.tar.gz"' in installer and '"/$PART-$version$suffix"' in installer
-    for os_name, arch in (("linux", "amd64"), ("linux", "arm64"), ("darwin", "arm64"), ("windows", "amd64")):
+    for os_name, arch in (("linux", "amd64"), ("linux", "arm64"), ("darwin", "arm64"), ("darwin", "amd64"),
+                          ("windows", "amd64")):
         assert f"os: {os_name}," in text and re.search(rf"os: {os_name},\s+arch: {arch}", text)
 
 
 def actionlint() -> list[str] | None:
-    found = shutil.which("actionlint")
-    if found and subprocess.run([found, "-version"], capture_output=True).returncode == 0:
+    """actionlint with shellcheck beside it, so the run: scripts are checked too; without shellcheck
+    actionlint skips them silently, and the test would prove less than it says."""
+    if shutil.which("mise"):
+        cmd = ["mise", "exec", "actionlint@latest", "shellcheck@latest", "--"]
+        if subprocess.run([*cmd, "shellcheck", "--version"], capture_output=True).returncode == 0:
+            return [*cmd, "actionlint"]
+    found, check = shutil.which("actionlint"), shutil.which("shellcheck")
+    if found and check and subprocess.run([check, "--version"], capture_output=True).returncode == 0:
         return [found]
-    if shutil.which("mise") and subprocess.run(["mise", "exec", "actionlint@latest", "--", "actionlint", "-version"],
-                                               capture_output=True).returncode == 0:
-        return ["mise", "exec", "actionlint@latest", "--", "actionlint"]
     return None
 
 
-@pytest.mark.skipif(actionlint() is None, reason="actionlint is not installed (mise exec actionlint@latest)")
-def test_actionlint_passes_every_workflow():
+@pytest.mark.skipif(actionlint() is None, reason="actionlint and shellcheck are not installed (mise exec actionlint@latest shellcheck@latest)")
+def test_actionlint_and_shellcheck_pass_every_workflow():
     result = subprocess.run([*actionlint(), "-no-color", *map(str, WORKFLOW_FILES)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -141,8 +172,20 @@ def test_add_writes_a_release_workflow_with_the_part_the_values_and_the_branch(p
     assert (env_value(text, "PART"), env_value(text, "BIN"), env_value(text, "DIR"), env_value(text, "TOOL")) == \
         ("cli", "cli", "apps/cli", "rust")
     assert "branches: [trunk]" in text and "branches: [main]" not in text
+    assert "\nname: release-cli\n" in text, "named for its part, not its kind"
     assert "# [ADAPT] the part's name in VERSION_PARTS" in text, "the comment stays"
     assert "add.sh gate" in result.stdout, "a release without the gate is pointed at it"
+
+
+@pytest.mark.parametrize("branch", ["release/2.x", "fix&co", "a\\b"])
+def test_add_takes_a_branch_name_as_it_is(project, branch):
+    assert add(project, "gate", f"BRANCH={branch}").returncode == 0
+    assert f"branches: [{branch}]" in (project / ".github/workflows/gate.yml").read_text()
+
+
+def test_add_writes_a_value_with_an_ampersand_as_it_is(project):
+    assert add(project, "install", "cli", "BIN=a&b").returncode == 0
+    assert 'BIN="a&b"' in (project / "scripts/release/install-cli.sh").read_text()
 
 
 def test_add_lists_what_is_still_to_fill(project):
@@ -189,21 +232,30 @@ def tarball(member: str, body: bytes) -> bytes:
 
 
 class GitHub:
-    """Plays GET /repos/acme/tool/releases and the release downloads under /dl/<tag>/<file>."""
+    """Plays GitHub: the releases list and each file's API link on 127.0.0.1, and the public links and
+    the storage the API redirects to on localhost, a second host name as on GitHub."""
 
     def __init__(self):
         self.files: dict[str, bytes] = {}
         self.releases: list[dict] = []
-        self.auth: list[str] = []
+        self.auth: list[tuple[str, str]] = []
+        self.assets: dict[str, str] = {}
         hub = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
-                hub.auth.append(self.headers.get("Authorization", ""))
+                host = self.headers.get("Host", "").split(":")[0]
+                hub.auth.append((host, self.headers.get("Authorization", "")))
+                if self.path.startswith("/repos/acme/tool/releases/assets/"):
+                    if self.headers.get("Accept") != "application/octet-stream" or not self.headers.get("Authorization"):
+                        self.send_response(415); self.end_headers(); return
+                    self.send_response(302)
+                    self.send_header("Location", hub.downloads + hub.assets[self.path] + "?signed")
+                    self.end_headers(); return
                 if self.path.startswith("/repos/acme/tool/releases"):
-                    body = json.dumps(hub.releases).encode()
-                elif self.path in hub.files:
-                    body = hub.files[self.path]
+                    body = json.dumps(hub.releases, indent=2).encode()
+                elif self.path.split("?")[0] in hub.files:
+                    body = hub.files[self.path.split("?")[0]]
                 else:
                     self.send_response(404); self.end_headers(); return
                 self.send_response(200); self.end_headers(); self.wfile.write(body)
@@ -224,10 +276,20 @@ class GitHub:
             self.files[f"/dl/{tag}/{name}"] = body
             digest = "0" * 64 if name == bad_sum else hashlib.sha256(body).hexdigest()
             sums.append(f"{digest}  {name}\n")
-            assets.append({"name": name, "browser_download_url": f"{self.downloads}/dl/{tag}/{name}"})
+            assets.append(self.asset(tag, name))
         self.files[f"/dl/{tag}/SHA256SUMS"] = "".join(sums).encode()
-        assets.append({"name": "SHA256SUMS", "browser_download_url": f"{self.downloads}/dl/{tag}/SHA256SUMS"})
-        self.releases.insert(0, {"tag_name": tag, "assets": assets})
+        assets.append(self.asset(tag, "SHA256SUMS"))
+        self.releases.insert(0, {"url": f"{self.url}/repos/acme/tool/releases/{len(self.releases)}",
+                                 "author": {"url": f"{self.url}/users/bot"}, "tag_name": tag, "draft": False,
+                                 "prerelease": False, "assets": assets})
+
+    def asset(self, tag: str, name: str) -> dict:
+        api = f"/repos/acme/tool/releases/assets/{len(self.assets) + 1}"
+        self.assets[api] = f"/dl/{tag}/{name}"
+        # The order GitHub sends: the API link first, an uploader with its own url, the public link last.
+        return {"url": self.url + api, "id": len(self.assets), "name": name,
+                "uploader": {"login": "bot", "url": f"{self.url}/users/bot"},
+                "browser_download_url": f"{self.downloads}/dl/{tag}/{name}"}
 
 
 @pytest.fixture
@@ -251,9 +313,11 @@ def install(installer: Path, tmp_path: Path, github: GitHub, system: str = "Linu
     (fake / "uname").write_text(f'#!/bin/sh\ncase $1 in -s) echo {kernel} ;; -m) echo {machine} ;; esac\n')
     (fake / "uname").chmod(0o755)
     # As curl | sh runs it: the script on stdin, so $0 is sh and the file's folder is unknown.
+    env = dict(env or {})
+    path = env.pop("PATH_ONLY", os.environ["PATH"])   # a test may narrow the tools the installer finds
     return subprocess.run(["sh", "-s", "--", *args], input=installer.read_text(), capture_output=True, text=True,
-                          env={"PATH": f"{fake}:{os.environ['PATH']}", "HOME": str(tmp_path / "home"),
-                               "INSTALL_API": github.url, **(env or {})}, timeout=60)
+                          env={"PATH": f"{fake}:{path}", "HOME": str(tmp_path / "home"), "INSTALL_API": github.url,
+                               "VERSION": "9.9.9", **env}, timeout=60)
 
 
 def test_add_fills_the_installer_from_the_origin_remote(installer):
@@ -264,10 +328,10 @@ def test_add_fills_the_installer_from_the_origin_remote(installer):
 
 
 @pytest.mark.parametrize("system, built", [("Linux x86_64", "linux-amd64"), ("Linux aarch64", "linux-arm64"),
-                                           ("Darwin arm64", "darwin-arm64")])
+                                           ("Darwin arm64", "darwin-arm64"), ("Darwin x86_64", "darwin-amd64")])
 def test_the_installer_installs_the_newest_build_for_this_system(installer, tmp_path, github, system, built):
-    github.release("cli/v1.3.0", "1.3.0", ["linux-amd64", "linux-arm64", "darwin-arm64"])
-    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64", "linux-arm64", "darwin-arm64"])
+    github.release("cli/v1.3.0", "1.3.0", ["linux-amd64", "linux-arm64", "darwin-arm64", "darwin-amd64"])
+    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64", "linux-arm64", "darwin-arm64", "darwin-amd64"])
     result = install(installer, tmp_path, github, system)
     assert result.returncode == 0, result.stderr
     program = tmp_path / "home/.local/bin/cli"
@@ -286,6 +350,36 @@ def test_the_installer_takes_a_named_version_a_folder_and_skips_other_parts(inst
     assert "cli 1.3.0 linux-amd64" in (target / "cli").read_text()
     named = install(installer, tmp_path, github, "Linux x86_64", "--version", "v1.3.0", "--dir", str(target))
     assert named.returncode == 0 and "installed cli 1.3.0" in named.stdout
+    by_env = install(installer, tmp_path, github, "Linux x86_64", env={"INSTALL_VERSION": "1.3.0"})
+    assert by_env.returncode == 0 and "installed cli 1.3.0" in by_env.stdout
+
+
+AWKS = {"mawk": ["mawk"], "nawk": ["nawk"], "gawk": ["gawk"], "busybox": ["busybox", "awk"]}
+
+
+@pytest.mark.parametrize("awk", sorted(AWKS))
+def test_the_installer_reads_github_with_each_awk(installer, tmp_path, github, awk):
+    if not shutil.which(AWKS[awk][0]):
+        pytest.skip(f"{awk} is not installed")
+    fake = tmp_path / "awkbin"
+    fake.mkdir()
+    (fake / "awk").write_text(f'#!/bin/sh\nexec {" ".join(AWKS[awk])} "$@"\n')
+    (fake / "awk").chmod(0o755)
+    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64"])
+    result = install(installer, tmp_path, github, env={"GITHUB_TOKEN": "s3cret",
+                                                        "PATH_ONLY": f"{fake}:{os.environ['PATH']}"})
+    assert result.returncode == 0 and "installed cli 1.4.0" in result.stdout, result.stderr
+
+
+def test_the_installer_skips_a_draft_and_a_pre_release(installer, tmp_path, github):
+    github.release("cli/v1.3.0", "1.3.0", ["linux-amd64"])
+    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64"])
+    github.releases[0]["draft"] = True          # still uploading, seen by a token with write access
+    github.release("cli/v1.5.0", "1.5.0", ["linux-amd64"])
+    github.releases[0]["prerelease"] = True
+    result = install(installer, tmp_path, github, env={"GITHUB_TOKEN": "s3cret"})
+    assert result.returncode == 0, result.stderr
+    assert "installed cli 1.3.0" in result.stdout
 
 
 def test_the_installer_refuses_a_wrong_checksum_and_installs_nothing(installer, tmp_path, github):
@@ -308,7 +402,42 @@ def test_the_installer_refuses_what_it_cannot_install(installer, tmp_path, githu
     assert result.returncode == 1 and says in result.stderr
 
 
-def test_the_installer_sends_a_token_only_to_the_api(installer, tmp_path, github):
+def test_a_public_repository_installs_without_a_token(installer, tmp_path, github):
     github.release("cli/v1.4.0", "1.4.0", ["linux-amd64"])
-    assert install(installer, tmp_path, github, env={"GITHUB_TOKEN": "s3cret"}).returncode == 0
-    assert github.auth == ["Bearer s3cret", "", ""], "the API gets the token; the two downloads do not"
+    assert install(installer, tmp_path, github).returncode == 0
+    assert github.auth == [("127.0.0.1", ""), ("localhost", ""), ("localhost", "")], "the list, then two public links"
+
+
+def test_a_private_repository_installs_through_the_api_and_the_token_stays_there(installer, tmp_path, github):
+    github.release("cli/v1.3.0", "1.3.0", ["linux-amd64"])
+    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64"])
+    result = install(installer, tmp_path, github, env={"GITHUB_TOKEN": "s3cret"})
+    assert result.returncode == 0, result.stderr
+    assert "cli 1.4.0" in (tmp_path / "home/.local/bin/cli").read_text()
+    assert [host for host, _ in github.auth] == ["127.0.0.1", "127.0.0.1", "localhost", "127.0.0.1", "localhost"]
+    assert all((auth == "Bearer s3cret") == (host == "127.0.0.1") for host, auth in github.auth), github.auth
+
+
+def test_with_only_wget_a_token_is_not_used_and_a_public_repository_installs(installer, tmp_path, github):
+    github.release("cli/v1.4.0", "1.4.0", ["linux-amd64"])
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for tool in ("sh", "uname", "mktemp", "rm", "tr", "awk", "cut", "grep", "head", "mkdir", "wget", "sha256sum",
+                 "tar", "gzip", "chmod", "mv", "dirname"):
+        if found := shutil.which(tool):
+            os.symlink(found, tools / tool)
+    if not (tools / "wget").exists():
+        pytest.skip("wget is not installed")
+    result = install(installer, tmp_path, github, env={"GITHUB_TOKEN": "s3cret", "PATH_ONLY": str(tools)})
+    assert result.returncode == 0, result.stderr
+    assert "GITHUB_TOKEN is not used without curl" in result.stdout
+    assert all(auth == "" for _, auth in github.auth), github.auth
+
+
+def test_a_download_cut_short_runs_nothing(installer, tmp_path, github):
+    text = installer.read_text()
+    cut = text[:text.index('  say "installed')]   # the stream stops inside main
+    result = subprocess.run(["sh", "-s"], input=cut, capture_output=True, text=True, timeout=30,
+                            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"), "INSTALL_API": github.url})
+    assert github.auth == [] and not (tmp_path / "home").exists(), "main never ran"
+    assert result.returncode != 0

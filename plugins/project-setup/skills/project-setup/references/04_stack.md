@@ -49,7 +49,7 @@ Pick by output. One static frontend owns its image. Several static frontends liv
 | Choice | Use when | Framework | Template |
 |---|---|---|---|
 | Python, latest stable | Default. HTTP APIs, identity, business logic. | FastAPI. Flask where a tiny service wants it. | `apps/example-api-python/` |
-| Rust | Data plane, throughput, streaming, or a Tauri shell. | Axum | `apps/example-engine-rust/` |
+| Rust | Data plane, throughput, streaming, or a desktop app (GPUI). | Axum | `apps/example-engine-rust/` |
 | Go | CLIs, TUIs, orchestrators, small network services. Ships as one binary. | cobra + Bubble Tea | `apps/example-tui-go/` |
 | TypeScript on Node or bun | The needed library exists only in JS, or the product already runs a Next.js server. | Next.js route handlers, or Hono | — |
 | C++ | Compute-intensive work with no UI: numeric kernels, codecs, simulation, anything where Rust's ecosystem lacks the library. Exposed to the rest of the stack as a Python extension (pybind11 / nanobind) or a small gRPC/HTTP service; never called from a frontend. | CMake, one target per binary or module | — |
@@ -90,6 +90,7 @@ Remote training, spot instances, checkpoint resume, inference autoscaling and ML
 
 | Surface | Choice | Shape |
 |---|---|---|
-| Desktop | Tauri | `apps/desktop/`: the Rust shell loads the built SPA; it consumes the same `ui`, `types` packages, never a forked copy. Electron only when the shell needs a Node runtime or when webview parity matters more than size (Tauri uses the system webview: WebKit, WebView2, WebKitGTK; Electron bundles Chromium). Never both in one repo. Code signing per platform in CI on tag, or every user sees an unsigned warning forever. |
-| Terminal | Go + Bubble Tea | `apps/example-tui-go/`. `ctl build cli` produces the binary. Not a container. |
-| Mobile | Kotlin, Swift | `apps/mobile-android/`, `apps/mobile-ios/`. Native by default; cross-platform (Flutter, React Native) is valid for a small team with simple UI and mostly shared logic. They share the API contract (OpenAPI, a generated client via `ctl mobile-api-codegen`, CI fails when it drifts), never UI code. Per-platform build config (`Config.xcconfig`, `gradle.properties`) with flavours for the API base; there is no root env file on a phone. |
+| Desktop | GPUI | `apps/desktop/`: a native Rust app drawn on the GPU by GPUI, the UI framework Zed is built on, with GPUI Kit's widgets. Tauri when the app is mostly the web app's screens or needs a screen reader today; Electron only for a Node runtime. The choice, the shape, the backend and sign-in: `17_desktop.md`. Shipping it: the `project-release` skill. |
+| Terminal | Go + Bubble Tea | `apps/example-tui-go/`. A project adds a `ctl build cli` verb that builds the binary (`08_ctl.md` § Extending the copied router); people get it from a release (`project-release/references/04_binaries.md`). Not a container. |
+| Mobile | Kotlin, Swift | `apps/mobile-android/`, `apps/mobile-ios/`. Native by default; cross-platform (Flutter, React Native) is valid for a small team with simple UI and mostly shared logic. They share the API contract (OpenAPI, a generated client via a `ctl mobile-api-codegen` verb the project adds, and the gate fails when it drifts), never UI code. Per-platform build config (`Config.xcconfig`, `gradle.properties`) with flavours for the API base; there is no root env file on a phone. |
+

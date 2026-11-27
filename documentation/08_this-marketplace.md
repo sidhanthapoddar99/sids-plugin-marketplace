@@ -71,7 +71,7 @@ Skill content is shared with no translation. `SKILL.md` frontmatter `name` and `
 
 One packaging rule follows from this. Anything a skill needs at run time must sit inside the skill folder. The Codex manifest declares `"skills": "./skills/"`, and Codex packages only what that path points at.
 
-One plugin breaks the rule on purpose. `project-testing` points at files in its sibling folder, `project-setup`, because the template it tests lives there once. Both folders sit under `./skills/`, so Claude Code and Codex install them together. A host that copies one skill alone, such as Hermes, gets pointers into a folder it did not copy.
+One plugin breaks the rule on purpose. `project-testing` and `project-release` point at files in their sibling folder, `project-setup`, because the template they test and extend lives there once: `project-release`'s workflows call the `scripts/release/` helpers in that template. All three folders sit under `./skills/`, so Claude Code and Codex install them together. A host that copies one skill alone, such as Hermes, gets pointers into a folder it did not copy.
 
 ## 3. How the two catalogues map
 
