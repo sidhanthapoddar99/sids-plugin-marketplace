@@ -4,10 +4,12 @@ Every other ctl test runs a recording docker. This one proves what those stand-i
 the three outputs `ctl db migrate check` reads (nothing for a current database, `Can apply` lines for
 pending files, an error on stdout with a failing exit for a changed or missing applied file), the
 transaction behaviour the guide states, and the shape of the image (no shell, no migration inside, a
-user that is not root, under 50 MB). It builds the image under the name ctl gives it, so it reuses the
-machine's shared image: the first build on a machine takes about a minute, later ones seconds. It
-needs a running Docker and is skipped, with the reason, without one. CTL_TEST_POSTGRES_IMAGE picks the
-server image; the template's own pgvector image is a <version> placeholder here. The migrations folders
+user that is not root, under 50 MB). The image comes from ctl's own migrate_image_ensure, under the
+name ctl gives it, so the run reuses the machine's shared image: the first build on a machine takes
+about a minute, later runs none. It needs a running Docker and is skipped, with the reason, without
+one. CTL_TEST_POSTGRES_IMAGE picks the server image; the template's own pgvector image is a <version>
+placeholder here. CTL_TEST_MIGRATION_DIR points it at a project's own apps/database/postgres, to prove
+a project's Dockerfile after its SQLX_VERSION moved. The migrations folders
 live under ~/.cache/ctl-test-migration-image (CTL_TEST_MOUNT_DIR), because Docker Desktop shares the
 home folder with its VM but not /tmp; each test removes its own.
 """
@@ -23,8 +25,9 @@ from pathlib import Path
 
 import pytest
 
-DATABASE = Path(__file__).resolve().parents[2] / "template/apps/database/postgres"
-POSTGRES = os.environ.get("CTL_TEST_POSTGRES_IMAGE", "postgres:19.0-alpine")
+COMMON = Path(__file__).resolve().parents[2] / "template/scripts/common"
+DATABASE = Path(os.environ.get("CTL_TEST_MIGRATION_DIR", Path(__file__).resolve().parents[2] / "template/apps/database/postgres"))
+POSTGRES = os.environ.get("CTL_TEST_POSTGRES_IMAGE", "postgres:19-alpine")
 MOUNTS = Path(os.environ.get("CTL_TEST_MOUNT_DIR", Path.home() / ".cache/ctl-test-migration-image"))
 
 
@@ -42,13 +45,37 @@ def ctl_name() -> str:
     return f"sqlx-migrate:{version}-{hashlib.sha256(text).hexdigest()[:12]}"
 
 
+def project(root: Path) -> Path:
+    """A checkout holding only the migration Dockerfile and its .dockerignore, as ctl sees one."""
+    folder = root / "apps/database/postgres"
+    folder.mkdir(parents=True)
+    for name in ("Dockerfile", ".dockerignore"):
+        shutil.copy(DATABASE / name, folder / name)
+    return root
+
+
+def ctl_lib(root: Path, body: str, timeout: int = 1800) -> subprocess.CompletedProcess[str]:
+    """Run body after sourcing ctl's shell library in the checkout root."""
+    env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "NO_COLOR": "1", "CTL_ROOT": str(root),
+           "DOCKER_HOST": os.environ.get("DOCKER_HOST", ""), "DOCKER_CONTEXT": os.environ.get("DOCKER_CONTEXT", "")}
+    env = {key: value for key, value in env.items() if value}
+    return subprocess.run(["bash", "-c", f'set -euo pipefail; source "{COMMON}/_lib.sh"; {body}'],
+                          env=env, capture_output=True, text=True, timeout=timeout)
+
+
 @pytest.fixture(scope="module")
 def image() -> str:
     if not shutil.which("docker") or subprocess.run(["docker", "info"], capture_output=True).returncode:
         pytest.skip("Docker is not running, so the real migration image cannot be built")
-    name = ctl_name()
-    docker("build", "--label", "ctl.shared=true", "-t", name, str(DATABASE), timeout=1800)
-    return name
+    MOUNTS.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="build-", dir=MOUNTS))
+    try:
+        result = ctl_lib(project(root), 'migrate_image_ensure; printf "%s" "$MIGRATE_IMAGE"')
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == ctl_name()
+    return result.stdout
 
 
 @pytest.fixture(scope="module")
@@ -120,6 +147,37 @@ def test_the_image_holds_only_sqlx_as_a_user_that_is_not_root(image: str) -> Non
     assert shared == "true"
     assert docker("run", "--rm", "--entrypoint", "/bin/sh", image, "-c", "true", check=False).returncode != 0
     assert docker("run", "--rm", "--entrypoint", "/sqlx", image, "--version").stdout.startswith("sqlx-cli ")
+
+
+def test_another_project_reuses_the_image_and_nothing_rebuilds_it(image: str) -> None:
+    """One image per Dockerfile: a second project's ensure, and a second call, keep the same image ID."""
+    before = docker("image", "inspect", image, "--format", "{{.Id}}").stdout.strip()
+    MOUNTS.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="other-", dir=MOUNTS))
+    try:
+        result = ctl_lib(project(root), "migrate_image_ensure; migrate_image_ensure; dc_build migrate", timeout=120)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "building the shared migration image" not in result.stdout + result.stderr
+    assert docker("image", "inspect", image, "--format", "{{.Id}}").stdout.strip() == before
+
+
+def test_the_callers_own_user_reads_what_the_default_user_cannot(db: Database) -> None:
+    """ctl runs the container as its caller (MIGRATE_USER), so a strict umask cannot hide the files."""
+    volume = f"ctl-test-migrate-{uuid.uuid4().hex[:8]}"
+    docker("volume", "create", volume)
+    try:
+        docker("run", "--rm", "-v", f"{volume}:/m", "--entrypoint", "sh", POSTGRES, "-c",
+               "echo 'CREATE TABLE owned (id int);' > /m/10_owned.sql && chown -R 4321:4321 /m "
+               "&& chmod 700 /m && chmod 600 /m/10_owned.sql")
+        mount = ["-v", f"{volume}:/migrate/migrations:ro"]
+        assert db.migrate("run", mount=mount).returncode != 0                      # the image's default user
+        owner = db.migrate("run", mount=["--user", "4321:4321", *mount])           # the files' own user
+        assert owner.returncode == 0, owner.stdout + owner.stderr
+        assert db.sql("SELECT to_regclass('owned') IS NOT NULL") == "t"
+    finally:
+        docker("volume", "rm", "-f", volume, check=False)
 
 
 def test_a_fresh_database_gets_every_file_and_a_repeat_does_nothing(db: Database) -> None:
@@ -215,4 +273,5 @@ def test_tls_is_compiled_in(db: Database) -> None:
     db.put("10_start.sql", "SELECT 1;\n")
     result = db.migrate("run", url=f"postgresql://t:p@postgres:5432/{db.name}?sslmode=require")
     assert result.returncode != 0
-    assert "TLS" in result.stdout   # the server has no TLS; an image without it would fail differently
+    # sqlx built without TLS fails with "built without TLS support enabled" instead
+    assert "server does not support TLS" in result.stdout, result.stdout

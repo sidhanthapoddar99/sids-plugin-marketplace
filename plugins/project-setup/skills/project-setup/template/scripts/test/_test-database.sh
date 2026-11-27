@@ -66,7 +66,9 @@ test_database_sql() {
 # checkout's migration files, mounted read-only as compose mounts them. The migration container joins
 # the server's own network, so it reaches the server whatever runtime runs Docker.
 test_database_migrate_one() {
-  docker run --rm --network "container:${TEST_DATABASE_IDS[$2]}" \
+  local -a user=()
+  [[ -z ${MIGRATE_USER-} ]] || user=(--user "$MIGRATE_USER")   # as compose runs it: the caller's own user
+  docker run --rm --network "container:${TEST_DATABASE_IDS[$2]}" "${user[@]}" \
     --mount "type=bind,source=$CTL_ROOT/apps/database/postgres/migrations,target=/migrate/migrations,readonly" \
     -e DATABASE_URL="postgresql://$TEST_DATABASE_USER:$TEST_DATABASE_PASSWORD@127.0.0.1:5432/$TEST_DATABASE_TEMPLATE" \
     "$1" run

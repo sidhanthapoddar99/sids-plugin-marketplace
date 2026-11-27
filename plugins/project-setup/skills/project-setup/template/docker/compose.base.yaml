@@ -217,14 +217,13 @@ services:
 
   # ── schema, one-shot ──
   # One image on the machine for every project and worktree with the same Dockerfile: ctl names it from
-  # the file (MIGRATE_IMAGE), and each run mounts this checkout's migrations, so a new one needs no build.
+  # the file (MIGRATE_IMAGE) and builds it from apps/database/postgres/Dockerfile when it is missing, so
+  # compose has no build: here. Each run mounts this checkout's migrations, so a new one needs no build.
   migrate:
     <<: *oneshot
-    image: ${MIGRATE_IMAGE:?ctl names the migration image; run compose through ctl}
-    pull_policy: never
-    build:
-      context: ./apps/database/postgres
-      labels: { ctl.shared: "true" }            # other projects run it too, so no deploy's retention removes it
+    image: ${MIGRATE_IMAGE:?ctl names it from ARG SQLX_VERSION in apps/database/postgres/Dockerfile; run ctl check}
+    pull_policy: never                          # ctl builds it; never a download
+    user: ${MIGRATE_USER:?ctl sets it to the user running ctl; run ctl check}   # reads what that user can read
     environment:                                # sqlx migrate run applies the pending files, then exits
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     volumes:                                    # a missing folder is an error, never an empty one that migrates nothing

@@ -209,13 +209,13 @@ def retention_repo(root: Path, **options: object) -> dict[str, str]:
             {"tag": "t1", "created": "2026-10-26T10:00:00Z"},
         ],
         "postgres": [{"tag": f"1{n}", "created": f"2026-01-0{n}T00:00:00Z"} for n in range(1, 6)],
-        # the migration image other projects on the machine run too: never listed, never removed
+        # the shared migration image: compose does not build it and other projects run it, so never listed
         "sqlx-migrate": [{"tag": f"0.9.{n}-{n:012x}", "created": f"2026-02-0{n}T00:00:00Z"} for n in range(1, 6)],
     }
     services = {
         "api": {"build": ".", "image": "example/api:current"},
         "web": {"build": ".", "image": "example/web:current"},
-        "tool": {"build": {"context": ".", "labels": {"ctl.shared": "true"}}, "image": "sqlx-migrate:0.9.5-000000000005"},
+        "tool": {"image": "sqlx-migrate:0.9.5-000000000005", "pull_policy": "never"},
         "postgres": {"image": "postgres:15"},
     }
     return deploy_repo(root, services, images=images, **options)
@@ -262,7 +262,7 @@ def test_local_builds_make_no_record_and_remove_nothing(tmp_path: Path, tag: str
     assert not calls(tmp_path, "image")
 
 
-@pytest.mark.parametrize("change", ["newer commit", "untracked", "modified"])
+@pytest.mark.parametrize("change", ["newer commit", "untracked", "modified", "ignored"])
 def test_a_deploy_refuses_migration_files_that_are_not_the_deployed_commits(tmp_path: Path, change: str) -> None:
     """The migrate one-shot mounts the checkout's files, so a deploy must stand on its own commit's files."""
     env = deploy_repo(tmp_path)
@@ -273,6 +273,13 @@ def test_a_deploy_refuses_migration_files_that_are_not_the_deployed_commits(tmp_
     elif change == "untracked":
         (tmp_path / MIGRATIONS / "3_draft.sql").write_text("CREATE TABLE draft (id int);\n")
         tag, named = "auto", f"{MIGRATIONS}/3_draft.sql"
+    elif change == "ignored":
+        # SQLx applies every .sql file in the folder, whatever .gitignore says
+        (tmp_path / ".gitignore").write_text((tmp_path / ".gitignore").read_text() + "*.local.sql\n")
+        git(tmp_path, "commit", "-q", "-am", "TEST FIXTURE ignore local sql")
+        target = git(tmp_path, "rev-parse", "HEAD")
+        (tmp_path / MIGRATIONS / "9_extra.local.sql").write_text("CREATE TABLE extra (id int);\n")
+        tag, named = "auto", f"{MIGRATIONS}/9_extra.local.sql"
     else:
         (tmp_path / MIGRATIONS / "1_start.sql").write_text("CREATE TABLE a (id bigint);\n")
         tag, named = "auto", f"{MIGRATIONS}/1_start.sql"
@@ -338,7 +345,8 @@ def test_every_built_service_never_pulls_and_third_party_images_are_untouched() 
     built = [(file, name) for file, name, service in compose_services() if "build" in service]
     assert built, "the template builds no service"
     for file, name, service in compose_services():
-        if "build" in service:
+        # the shared migration image has no build:, because ctl builds it itself; it never pulls either
+        if "build" in service or "MIGRATE_IMAGE" in str(service.get("image", "")):
             assert service.get("pull_policy") == "never", f"{file}: {name} builds from source without pull_policy: never"
         else:
             assert "pull_policy" not in service, f"{file}: {name} is a third-party image; leave its pull policy alone"

@@ -13,7 +13,6 @@ migration_new() {
   (set -o noclobber; printf -- '-- %s\n-- Add forward migration SQL here. Do not edit after application.\n' "$slug" > "$file") || return 1
   ok "created $file"
 }
-MIGRATE_SERVICE=migrate
 usage() { print_help 'db migrate' 'SQLx PostgreSQL migrations.' \
   'db migrate [up|status|check|new "description"] [-h]' \
 "Commands
@@ -48,8 +47,9 @@ printf '%s\n' "$services" | grep -qx postgres || die 'PostgreSQL is not running 
 # with this checkout's migration files mounted (docker/compose.base.yaml, service migrate).
 migrator() {
   local argv=() tty=()
-  # Keep build output separate from the report check reads. The explicit return stops a refused
-  # build inside $(migrator …) too, where bash does not apply set -e.
+  # dc_build makes the shared image only when it is missing. Keep build output separate from the report
+  # check reads. The explicit return stops a refused build inside $(migrator …) too, where bash does not
+  # apply set -e.
   dc_build "$MIGRATE_SERVICE" >&2 || return
   [[ -t 0 && -t 1 ]] || tty=(-T)
   mapfile -t argv < <(compose_argv -f "$BASE" run --rm --no-deps "${tty[@]}" "$MIGRATE_SERVICE" "$@")

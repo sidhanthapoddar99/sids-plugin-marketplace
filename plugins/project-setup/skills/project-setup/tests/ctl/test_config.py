@@ -132,6 +132,26 @@ def test_check_refuses_an_edit_to_a_migration_on_the_default_branch(tmp_path: Pa
     assert "1_start.sql" not in run_worker(tmp_path, CHECK).stderr
 
 
+def test_check_refuses_a_migration_file_git_ignores(tmp_path: Path) -> None:
+    """SQLx applies every .sql file in the folder, so an ignored one runs here and never reaches git."""
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "main"], check=True)
+    migrations = tmp_path / "apps/database/postgres/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
+    with (tmp_path / ".gitignore").open("a") as ignore:
+        ignore.write("*.local.sql\nscratch/\n")
+    git_commit(tmp_path, "base")
+    (migrations / "scratch").mkdir()
+    (migrations / "scratch/9_draft.sql").write_text("SELECT 1;\n")   # a subfolder SQLx never reads
+    assert "git ignores it" not in run_worker(tmp_path, CHECK).stderr
+    (migrations / "2_extra.local.sql").write_text("CREATE TABLE extra (id int);\n")
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode != 0
+    assert "apps/database/postgres/migrations/2_extra.local.sql: git ignores it, but SQLx applies every .sql file" in result.stderr
+    assert "9_draft.sql" not in result.stderr
+
+
 def test_check_refuses_a_migration_sqlx_cannot_read_or_whose_version_is_taken(tmp_path: Path) -> None:
     scaffold_check(tmp_path, "API_PORT=8000\n")
     migrations = tmp_path / "apps/database/postgres/migrations"

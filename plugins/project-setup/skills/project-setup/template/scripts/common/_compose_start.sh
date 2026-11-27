@@ -123,6 +123,8 @@ compose_start() (
     fi
   done <<< "$start_contract"
   if (( start_build )); then
+    # compose does not build the shared migration image; ctl makes it when it is missing.
+    if migrate_image_needed "$model" "${start_services[@]}"; then migrate_image_ensure || return 1; fi
     build_help=$("${compose_base[@]}" build --help) || return $?
     [[ $build_help == *--with-dependencies* ]] || {
       err "docker compose build --with-dependencies is required; update Compose"; return 1;

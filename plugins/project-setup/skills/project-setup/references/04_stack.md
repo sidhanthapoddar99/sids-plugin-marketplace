@@ -1,6 +1,6 @@
 # Stack — what we build with, and when
 
-A short list on purpose. Pick from it. Add to it only when nothing on it fits, and record the addition in `AGENTS.md`. Versions are `<version>` placeholders everywhere; resolve each from current stable with the user, never from memory: `mise ls-remote <tool> | tail` shows what exists. Pin majors; avoid `latest` (bun is the pragmatic exception).
+A short list on purpose. Pick from it. Add to it only when nothing on it fits, and record the addition in `AGENTS.md`. Versions are `<version>` placeholders; resolve each from current stable with the user, never from memory: `mise ls-remote <tool> | tail` shows what exists. The exception is the few versions the template writes out, such as the migration Dockerfile's `rust:<minor>-alpine` and `SQLX_VERSION`: they were current when the template was last updated, and an agent that copies or updates the template moves them to the current stable release from a live source without asking, then records the move. A new `SQLX_VERSION` reruns the plugin's `tests/ctl/test_migration_image.py` with `CTL_TEST_MIGRATION_DIR=<repo>/apps/database/postgres`, because `ctl db migrate check` reads that tool's output. Pin majors; avoid `latest` (bun is the pragmatic exception).
 
 This page is the choice. How to build the thing chosen: `05_frontend.md`, `06_backend.md`. What must be safe: `07_security.md`.
 

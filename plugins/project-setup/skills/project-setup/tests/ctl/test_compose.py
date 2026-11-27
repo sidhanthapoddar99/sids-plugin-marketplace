@@ -93,7 +93,7 @@ def test_ctl_and_raw_compose_mount_the_same_storage(compose_root: Path, base: st
     model = render(compose_root, "base", **overrides)
     through_ctl = model["services"]["postgres"]["volumes"][0]["source"]
     # Compose cannot name the shared migration image itself: ctl derives it from the Dockerfile.
-    image = {"MIGRATE_IMAGE": model["services"]["migrate"]["image"]}
+    image = {"MIGRATE_IMAGE": model["services"]["migrate"]["image"], "MIGRATE_USER": model["services"]["migrate"]["user"]}
     raw = subprocess.run(
         ["docker", "compose", "--project-directory", str(compose_root), "--env-file", str(env_file),
          "-f", "docker/compose.base.yaml", "config", "--format", "json"],
@@ -112,8 +112,10 @@ def test_the_migration_image_is_shared_and_mounts_the_checkouts_migrations(compo
     migrate = render(compose_root, "base")["services"]["migrate"]
     assert re.fullmatch(r"sqlx-migrate:\d+\.\d+\.\d+-[0-9a-f]{12}", migrate["image"]), migrate["image"]
     assert "ghcr.io/example" not in migrate["image"] and ":test" not in migrate["image"]
-    assert migrate["build"]["labels"] == {"ctl.shared": "true"}
+    assert "build" not in migrate   # ctl builds it once, never compose, so no build re-points the shared name
     assert migrate["pull_policy"] == "never"
+    uid = os.getuid()
+    assert migrate["user"] == ("65532:65532" if uid == 0 else f"{uid}:{os.getgid()}")
     [mount] = migrate["volumes"]
     assert mount["type"] == "bind" and mount["read_only"] is True
     assert mount["source"] == str(compose_root / "apps/database/postgres/migrations")
@@ -128,7 +130,7 @@ def test_raw_compose_cannot_guess_the_migration_image(compose_root: Path) -> Non
         cwd=compose_root, env=render_env(compose_root), capture_output=True, text=True, check=False,
     )
     assert raw.returncode != 0
-    assert "ctl names the migration image" in raw.stderr
+    assert "ctl names it from ARG SQLX_VERSION" in raw.stderr
 
 def test_compose_rejects_blank_storage_before_invoking_docker(tmp_path: Path) -> None:
     marker = tmp_path / "docker-invoked"

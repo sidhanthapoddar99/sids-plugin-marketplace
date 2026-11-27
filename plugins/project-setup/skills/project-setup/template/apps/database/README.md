@@ -4,7 +4,8 @@ Relational schema changes are SQL migrations, applied by the SQLx command-line t
 the backends' language. The migration `Dockerfile` pins the tool and compiles it into an image of
 about 11 MB that holds nothing else; no host CLI is needed. Each run mounts `postgres/migrations/`
 read-only, so every project on the machine with the same `Dockerfile` shares one image, and a new
-migration needs no build.
+migration needs no build. `ctl` builds the image only when it is missing, and runs it as your own
+user, so it reads every migration you can.
 
 | Folder | Holds | Applied by |
 |---|---|---|

@@ -73,19 +73,26 @@ The image holds no migration. Each run mounts the checkout's `migrations/` folde
 image serves every project and worktree on a machine whose Dockerfile is the same, and a new
 migration needs no build. `ctl` names it from the Dockerfile, `sqlx-migrate:<SQLX_VERSION>-<hash>`,
 not from `REGISTRY` and `TAG`, so a project that changes its Dockerfile gets its own image instead of
-replacing the one other projects run (`MIGRATE_IMAGE`, `scripts/common/_images.sh`). The image's
-build carries the label `ctl.shared=true`, so no deploy's image retention removes it. Because the
-files come from the checkout, a deploy (`TAG=auto` or a pinned tag) refuses to start when the
-checkout's files under `MIGRATION_PATHS` are not the deployed commit's (`09_production.md`).
+replacing the one other projects run (`MIGRATE_IMAGE`, `scripts/common/_images.sh`). The build reads
+nothing but the Dockerfile, so an image with that name is that file's build: `ctl` builds it with
+`docker build`, only when no image has the name, and never through compose, so the shared name keeps
+one image and a build argument cannot change what it holds. To rebuild it on purpose, remove it with
+`docker image rm`. Compose's `migrate` service has no `build:`, so no deploy's image retention lists it;
+the image carries the label `ctl.shared=true` for a cleanup that must tell it apart. The container runs
+as the user running `ctl` (`MIGRATE_USER`), so it reads every migration that user can, whatever the
+umask; when `ctl` runs as root it runs as `65532`, never as root. Because the files come from the
+checkout, a deploy (`TAG=auto` or a pinned tag) refuses to start when the checkout's files under
+`MIGRATION_PATHS` are not the deployed commit's, an ignored file in the migrations folder included
+(`09_production.md`). A project that keeps Flyway, or another runner, declares no `ARG SQLX_VERSION`
+in its Dockerfile; `ctl` then names no shared image, and its compose file names its own.
 
 Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.
 `ctl up` runs it before any application starts, and the applications wait for it to exit 0, so a
 failed migration starts no application. `ctl dev` runs it through `ctl db migrate up` on every
 launch, because a running data core can still lack the checkout's newest file. `ctl` builds the
-image from that Dockerfile on the machine that runs it. The first build on a machine downloads the
-Rust image and compiles `sqlx-cli`, about a minute on 8 CPUs with a fast connection, and Docker keeps
-that step, so every later build, in any project with the same Dockerfile, takes seconds. A cleanup
-that removes Docker's build cache brings the first build back.
+image from that Dockerfile on the machine that runs it, the first time a verb needs it. That build
+downloads the Rust image and compiles `sqlx-cli`, about a minute on 8 CPUs with a fast connection;
+after it, no verb in any project with the same Dockerfile builds it again.
 
 Use `ctl db migrate new "description"` to create a file named `<UTC timestamp>_<description>.sql`.
 The number before the first `_` is the version: SQLx reads it from the name and applies pending
@@ -110,7 +117,10 @@ without one, for a statement PostgreSQL refuses inside a transaction such as
 of several statements as one implicit transaction. SQLx records such a file only after it succeeds,
 so a failed one runs again from the top on the next run: make it safe to re-run, such as dropping an
 index left `INVALID` first. The tool takes no lock between two runs, so run one migration at a time
-against a database, as `ctl` does.
+against a database, as `ctl` does. SQLx's library takes a PostgreSQL advisory lock while it migrates,
+and the command-line tool does not; if migrations ever run from two places against one database, such
+as two servers deploying to one managed PostgreSQL, add that lock: a small migration program on the
+library, or a lock `ctl` holds around the run.
 
 SQLx's checksum is a SHA-384 of the file's bytes, line endings included, where Flyway's ignored
 them. `apps/database/postgres/migrations/.gitattributes` holds `*.sql text eol=lf`, so a checkout

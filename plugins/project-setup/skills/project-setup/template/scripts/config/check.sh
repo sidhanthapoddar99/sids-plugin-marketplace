@@ -295,6 +295,9 @@ else
   compared=0
   if [[ $(git rev-parse --is-inside-work-tree 2>/dev/null) != true ]]; then say "  not a git checkout — nothing to compare"
   else
+    # SQLx applies every .sql file in the folder, so one that git ignores runs here and never reaches git.
+    ignored=$(git ls-files --others --ignored --exclude-standard -- "$MIGRATIONS" | grep -E "^$MIGRATIONS/[^/]+\.sql$" | join_sp || true)
+    [[ -z $ignored ]] || fail "$ignored: git ignores it, but SQLx applies every .sql file in $MIGRATIONS, so it would run on this machine and never reach git — rename it, or change .gitignore"
     default=$(wt_default_branch .)
     if ! base=$(git merge-base HEAD "$default" 2>/dev/null); then say "  no $default branch yet — nothing to compare"
     else
@@ -355,8 +358,9 @@ if (( have_env )); then
   else fail "every ctl verb would stop on TAG (named above)"; fi
   if [[ -f $MIGRATE_DOCKERFILE ]]; then
     step "migration image (named from $MIGRATE_DOCKERFILE, shared by every checkout with the same file)"
-    if migrate_image_resolve; then pass "the migration image is $MIGRATE_IMAGE"
-    else fail "every ctl verb that builds or runs the migration image would stop (named above)"; fi
+    if ! migrate_image_resolve; then fail "every ctl verb would stop on the migration image's name (named above)"
+    elif [[ -n ${MIGRATE_IMAGE-} ]]; then pass "the migration image is $MIGRATE_IMAGE, run as $MIGRATE_USER"
+    else pass "$MIGRATE_DOCKERFILE declares no ARG SQLX_VERSION, so the compose files name this project's own migration image"; fi
   fi
   step "rollback (ROLLBACK is off or on)"
   if rollback=$(rollback_setting); then pass "ROLLBACK is $rollback"
@@ -428,12 +432,12 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
     if out=$(compose_cmd -f "$(config_file "$c")" config -q 2>&1); then ok "config $c"
     else fail "config $c — $out"; fi
   done
-  # ctl builds every service with build: from source, so each says pull_policy: never: a missing image
-  # is then an error, never a download from REGISTRY
+  # ctl builds every service with build: from source, and the shared migration image itself, so each
+  # says pull_policy: never: a missing image is then an error, never a download from a registry
   if require_tools jq; then
     for c in "${cfgs[@]}"; do
       model=$(compose_cmd -f "$(config_file "$c")" config --format json 2>/dev/null) || continue   # named above
-      pulled=$(jq -r '.services | to_entries[] | select(.value.build != null and .value.pull_policy != "never") | .key' <<< "$model" | join_sp) \
+      pulled=$(jq -r --arg shared "${MIGRATE_IMAGE-}" '.services | to_entries[] | select((.value.build != null or ($shared != "" and .value.image == $shared)) and .value.pull_policy != "never") | .key' <<< "$model" | join_sp) \
         || { fail "config $c: jq cannot read the compose model, so the pull_policy rule did not run"; continue; }
       if [[ -n $pulled ]]; then fail "config $c: $pulled built from source without pull_policy: never — compose would pull a missing image from REGISTRY"
       else ok "config $c: every built service has pull_policy: never"; fi
