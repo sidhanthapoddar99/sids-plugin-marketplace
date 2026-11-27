@@ -21,6 +21,7 @@ A stage is a unit of the plan that ends in a working state. The tracker defines 
 | Threats are walked before going public | Threat modelling, security review | the security review | The first public deploy is near, or a new identity plane or external integration lands. | `project-setup/references/07_security.md` is the checklist. Record each answer in `AGENTS.md`. |
 | Licences of dependencies are checked | Licence compliance | the licence review | A package is about to be published, or a customer asks. | `bunx license-checker`, `uv pip list --format json` with the licence field, `cargo deny check licenses`. |
 | The agent brief is checked | no common name | the instruction review | `AGENTS.md` or `CLAUDE.md` changed. | The `instruction-writing` skill's rubric, run by a fresh agent. |
+| Hidden phases in flags, columns and call order are found | State machine audit | the state machine scan | Stuck states or lost work keep coming back in fixes, or a stage closes on code that keeps state between calls. | `05_state-machines.md` § Scanning a code base: one agent below about 30,000 source lines, a lead with scanners above. Read only; it proposes conversions and changes no code. |
 
 ## Rules
 
