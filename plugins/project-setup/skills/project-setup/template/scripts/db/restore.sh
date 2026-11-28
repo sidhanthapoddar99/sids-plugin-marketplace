@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # db/restore.sh — `ctl db restore <dir>`. Load a `ctl db backup` folder back into the running
-# engines. Destructive: postgres is dropped and recreated. Asks first. Refuses while an app
-# container (api/engine) is running, because a live writer mid-restore corrupts both.
+# engines. Destructive: postgres is dropped and recreated, seaweedfs's store replaced. Asks first.
+# Refuses while a writer (db/_writers.sh) is running, because a live writer mid-restore corrupts both.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 source "$CTL_ROOT/scripts/common/_runtime.sh"
 source "$CTL_ROOT/scripts/common/_paths.sh"
 source "$CTL_ROOT/scripts/common/_process.sh"
-
-RESTORE_DEPENDENTS=(api engine)
+source "$CTL_ROOT/scripts/db/_writers.sh"
 
 usage() { print_help "db restore" "Load a backup folder back into the data core (asks first)." \
   'db restore <dir> [-y] [-h]' \
@@ -20,7 +19,8 @@ Options
   -h, --help      show this help
 
 postgres: drop + recreate \$POSTGRES_DB, pg_restore. redis: copy the rdb in, restart redis.
-neo4j: replay the schema file. Refuses while api or engine containers or recorded host dev PIDs run.
+neo4j: replay the schema file. seaweedfs: replace its store with seaweedfs.tar, with it stopped.
+Refuses while api or engine containers or recorded host dev PIDs run.
 Requires a readable PostgreSQL custom archive when postgres is enabled. Checks its header and
 pg_restore --list before changing any engine; listing does not prove a full restore will succeed."; }
 
@@ -30,20 +30,7 @@ while (( $# )); do case "$1" in -y|--yes) yes=1; shift ;; -*) die "unknown flag 
 [[ -n $dir && -d $dir ]] || die "usage: ctl db restore <backup dir>"
 require_env; require_docker
 resolve_storage_dirs
-running=$(runtime_running_services) || die "cannot query running services in the current Compose project"
-for svc in "${RESTORE_DEPENDENTS[@]}"; do
-  if grep -Fxq -- "$svc" <<< "$running"; then die "$svc is running — ctl down $svc first"; fi
-done
-for pidfile in "$LOGS_DIR"/run/*.pid; do
-  [[ -f $pidfile ]] || continue
-  pid=$(cat -- "$pidfile")
-  if [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; then
-    die "host dev process $pid is running ($pidfile) — stop it before restoring"
-  fi
-done
-for record in "$LOGS_DIR"/run/*.process; do
-  if process_running "$record"; then die "host dev process is running ($record) — stop it before restoring"; fi
-done
+require_writers_stopped restoring
 has() { printf '%s\n' "${DATA_SVCS[@]}" | grep -qx "$1"; }
 u="${POSTGRES_USER:-postgres}"; db="${POSTGRES_DB:-postgres}"
 if has postgres; then
@@ -51,6 +38,13 @@ if has postgres; then
   [[ -f $archive && -r $archive ]] || die "missing or unreadable PostgreSQL archive: $archive"
   [[ "$(head -c 5 -- "$archive")" == PGDMP ]] || die "expected pg_dump custom format: $archive"
   dc exec -T postgres pg_restore --list < "$archive" > /dev/null
+fi
+if has seaweedfs; then
+  if [[ -f $dir/seaweedfs.tar ]]; then
+    tar -tf "$dir/seaweedfs.tar" > /dev/null || die "$dir/seaweedfs.tar does not read as a tar archive"
+  else
+    warn "$dir holds no seaweedfs.tar, so SeaweedFS keeps its current objects, which may not match the restored rows"
+  fi
 fi
 backup_commit=''
 if [[ -e $dir/deployed-commit ]]; then
@@ -81,6 +75,14 @@ if has neo4j && [[ -f $dir/neo4j-schema.cypher ]]; then
   step "neo4j: replay schema"
   dc exec -T neo4j cypher-shell -u neo4j -p "${NEO4J_PASSWORD:?}" < "$dir/neo4j-schema.cypher"
   ok "neo4j (schema)"
+fi
+if has seaweedfs && [[ -f $dir/seaweedfs.tar ]]; then
+  step "seaweedfs: replace its store with seaweedfs.tar"
+  # A one-off container with seaweedfs's volume empties /data and unpacks the archive as root, so the
+  # files keep the owner the archive recorded, the image's seaweed user.
+  seaweedfs_cold dc run --rm --no-deps -T --entrypoint sh seaweedfs -c 'find /data -mindepth 1 -delete && tar -xf - -C /data' \
+    < "$dir/seaweedfs.tar" || die "restoring seaweedfs failed; its store may be partial — restore this backup again"
+  ok "seaweedfs"
 fi
 # The deploy record follows the data. A backup that carries one names the commit its data matches, so
 # that commit and every newer one may deploy. Without one the record stays: only a deploy at or ahead

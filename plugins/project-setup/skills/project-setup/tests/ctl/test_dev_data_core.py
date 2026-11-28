@@ -21,8 +21,9 @@ from pathlib import Path
 import pytest
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "template"
-ENGINES = ["postgres", "redis", "neo4j"]
-IDS = {"postgres": "d1", "redis": "d2", "neo4j": "d3", "api": "a1", "migrate": "b1", "neo4j-init": "b2"}
+ENGINES = ["postgres", "redis", "neo4j", "seaweedfs"]
+IDS = {"postgres": "d1", "redis": "d2", "neo4j": "d3", "seaweedfs": "d4", "api": "a1", "migrate": "b1",
+       "neo4j-init": "b2", "seaweedfs-init": "b3"}
 
 SHIM = r'''
 import json, os, sys
@@ -40,8 +41,10 @@ ids = json.loads(os.environ["SHIM_IDS"])
 check = {"test": ["CMD-SHELL", "ready"]}
 model = {"name": "fixture-project", "services": {
     "postgres": {"healthcheck": check}, "redis": {"healthcheck": check}, "neo4j": {"healthcheck": check},
+    "seaweedfs": {"healthcheck": check},
     "migrate": {"build": {"context": "."}, "depends_on": {"postgres": {"condition": "service_healthy"}}},
     "neo4j-init": {"depends_on": {"neo4j": {"condition": "service_healthy"}}},
+    "seaweedfs-init": {"depends_on": {"seaweedfs": {"condition": "service_healthy"}}},
     "api": {"build": {"context": "."}, "healthcheck": check,
             "depends_on": {"postgres": {"condition": "service_healthy"},
                            "migrate": {"condition": "service_completed_successfully"}}},
@@ -75,7 +78,7 @@ if args[0] == "compose":
         for service in [option for option in options if not option.startswith("-")]:
             container = containers.setdefault(service, {"id": ids[service]})
             container.update(state="running", health="healthy",
-                             ports=["5432"] if exposed and service in ("postgres", "redis", "neo4j") else [])
+                             ports=["5432"] if exposed and service in ("postgres", "redis", "neo4j", "seaweedfs") else [])
         save()
     elif command == "ps":
         if "--services" in options:
@@ -165,12 +168,14 @@ class Project:
         self.root = root
         port = free_port()
         settings = (f"LOGS_DIR=./logs\nDATA_DIR=./data\nCOMPOSE_PROJECT_NAME=fixture-project\n"
-                    f"POSTGRES_PORT=15432\nREDIS_PORT=16379\nNEO4J_BOLT_PORT=17687\nAPP_PORT={port}\n")
+                    f"POSTGRES_PORT=15432\nREDIS_PORT=16379\nNEO4J_BOLT_PORT=17687\nS3_PORT=18333\nAPP_PORT={port}\n")
         (root / ".env").write_text(settings)
         (root / ".env.template").write_text(settings)
         (root / "server.py").write_text(SERVER)
         (root / "apps/database/neo4j").mkdir(parents=True)
         (root / "apps/database/neo4j/init.cypher").write_text("RETURN 1;\n")
+        (root / "apps/database/seaweedfs").mkdir(parents=True)
+        (root / "apps/database/seaweedfs/init.sh").write_text("exit 0\n")
         (root / "scripts/dev/_apps.sh").write_text(
             "app_names() { echo app0; }\n"
             "rust_app_names() { :; }\n"
@@ -231,7 +236,8 @@ class Project:
     def migrated(self) -> bool:
         runs = self.compose("run")
         return (any(call[-2:] == ["migrate", "run"] and "--no-deps" in call for call in runs)
-                and any(call[-1] == "neo4j-init" and "--no-deps" in call for call in runs))
+                and any(call[-1] == "neo4j-init" and "--no-deps" in call for call in runs)
+                and any(call[-1] == "seaweedfs-init" and "--no-deps" in call for call in runs))
 
     # ── running ctl ──
     def ctl(self, *arguments: str, timeout: float = 30) -> subprocess.CompletedProcess:
@@ -345,7 +351,7 @@ def test_core_without_loopback_ports_is_refused_not_restarted(project: Project) 
 def started_without_build(project: Project) -> bool:
     ups = project.compose("up")
     # the only image ctl dev builds is the shared migration image, which the layer cache answers
-    return (len(ups) == 1 and ups[0][-5:] == ["-d", "--no-build", *ENGINES]
+    return (len(ups) == 1 and ups[0][-6:] == ["-d", "--no-build", *ENGINES]
             and "docker/compose.m.expose_db.yaml" in ups[0]
             and all(call[-1] == "migrate" for call in project.compose("build")))
 

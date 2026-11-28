@@ -161,7 +161,7 @@ case "$cmd" in
               backup)  run db/backup  "$@" ;;
               restore) run db/restore "$@" ;;
               help|-h|--help) print_help db "schema, data-core clients and dumps" \
-                'db migrate [up|new "<msg>"|status|check]  ·  db shell <postgres|redis|neo4j>  ·  db backup  ·  db restore <dir>' \
+                'db migrate [up|new "<msg>"|status|check]  ·  db shell <postgres|redis|neo4j|seaweedfs>  ·  db backup  ·  db restore <dir>' \
                 $'Subcommands\n  migrate [sub]    apply or create schema migrations — the only path that touches schema\n  shell <engine>   interactive client with .env credentials\n  backup           dump every engine into BACKUP_DIR/<timestamp>/\n  restore <dir>    load a backup back (asks first)\n\nEach subcommand has its own help: ctl db <subcommand> -h.' ;;
               *) err "unknown db subcommand: $sub"; say "run ${C_B}ctl db --help${C_RESET}"; exit 1 ;;
             esac ;;

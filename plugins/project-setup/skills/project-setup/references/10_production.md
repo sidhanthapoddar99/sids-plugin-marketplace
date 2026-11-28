@@ -7,7 +7,7 @@
 | Setting | Rule |
 |---|---|
 | `restart: unless-stopped` | Every long-running service. `on-failure` for one-shot jobs. Never `no` in prod. |
-| `healthcheck` | Every app, proving readiness, with `start_period` covering boot (migrations, model load). Backend examples use `/ready`; the readiness budget must cover expected startup. Engines: `pg_isready`, `redis-cli ping`, a cypher ping. |
+| `healthcheck` | Every app, proving readiness, with `start_period` covering boot (migrations, model load). Backend examples use `/ready`; the readiness budget must cover expected startup. Engines: `pg_isready`, `redis-cli ping`, a cypher ping, and for SeaweedFS a probe that passes only once writes are accepted. A probe bounds itself (`curl --max-time`); a service whose check runs `timeout` needs `init: true`, which `ctl check` enforces, because each run leaves a process that nothing else reaps. |
 | `depends_on: condition: service_healthy` | Apps on engines. Never a bare `depends_on`: started is not ready. |
 | `stop_grace_period` | ≥ the app's graceful timeout (`gunicorn --graceful-timeout 30` → `35s`). Otherwise every deploy SIGKILLs mid-drain. |
 | `deploy.resources.limits` | `memory` above all: an unbounded leak takes the host down, a bounded one restarts alone. `cpus` sized with the worker count. Engines get deliberately higher limits; never starve the database. |
@@ -46,6 +46,7 @@ For projects using Rust/WASM, follow `06_backend.md` § Rust and WASM: productio
 - The configured data, log and backup directories exist on the host with the right owner before the first `up`. `ctl setup env` creates them without installing a toolchain, because the server builds its images in Docker and needs no host toolchain. Run it as the deploy user, so that user owns `DATA_DIR`, `LOGS_DIR` and `BACKUP_DIR` themselves; `ctl check` names the `chown` when it does not. Each bind-mounted folder below `DATA_DIR` (`data/postgres`) belongs to its container's UID instead. On SELinux hosts the mount takes `:Z`. Never `chmod 777`.
 - `.env`: `chmod 600`, owned by the deploy user. Never in the image; `COPY .env*` stays in image history forever.
 - TLS terminates at a host proxy in front of the stack (outside this repo); `web` listens on 8080 as a non-root user. `client_max_body_size` and proxy timeouts in `nginx.conf.template`, aligned with the app's `--timeout`. Security headers and compression at the edge (`07_security.md`).
+- A backup is the database dump and the object store's copy, taken together with no writer running. The rows name the objects, so a dump without the matching copy restores rows that point at missing files, and a copy without the dump holds files nothing names: neither alone is a recoverable backup. `ctl db backup` takes both into one folder, refusing while an app runs, and `ctl db restore` puts both back. A backup that must not stop the apps (`--no-objects`) holds the rows alone and says so.
 - Bind mounts, not named volumes: state is visible and backup-friendly. `BASE_DIR` moves all of it, and an absolute `DATA_DIR` moves the data alone to a fast disk or a tmpfs in CI, without touching a compose file.
 
 ## Reading a sick stack
@@ -91,6 +92,7 @@ Walk this before the first public deploy, and again when a new service joins. Th
 - [ ] migrations as a pre-traffic step, one path chosen
 - [ ] `TAG=auto` and `ROLLBACK=off` in the server's `.env`; the server builds every image from source, from a full clone; every built service says `pull_policy: never`
 - [ ] the README's recovery line goes forward, never back: a new commit, or a restore from backup
+- [ ] backups hold the dump and the object store's copy from one `ctl db backup` run, and one has been restored once on another machine
 - [ ] TLS at the host proxy; body size and timeouts aligned; security headers
 - [ ] env files `chmod 600`; no `COPY .env*`; non-root user in every image
 - [ ] every backend runs with `AUTH_ENABLED=TRUE`: compose states it as a literal, and a backend run outside a container gets it from `.env`, because the request checks cannot see a host proxy that adds no forwarding header (`14_development-sign-in.md`)

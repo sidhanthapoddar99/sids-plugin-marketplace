@@ -57,11 +57,11 @@ ENV_MISSING=strict
 # Overridable from the shell: `DATA_SVCS= ctl dev` (empty is empty, not the default). ctl sources this
 # file and then execs a worker, and bash cannot export an array, so the scalar the shell gave is kept
 # in *_STR and re-read by the worker. The default is the *_STR line, not the read line.
-export DATA_SVCS_STR="${DATA_SVCS_STR-${DATA_SVCS-postgres redis neo4j}}"
+export DATA_SVCS_STR="${DATA_SVCS_STR-${DATA_SVCS-postgres redis neo4j seaweedfs}}"
 read -r -a DATA_SVCS <<< "$DATA_SVCS_STR" || true
 # [ADAPT] the schema one-shots in base. Under `ctl up` the apps wait on them; `ctl dev` runs them
 # through `ctl db migrate up` on every launch. Empty = no schema step, and ctl dev skips it.
-export SCHEMA_SVCS_STR="${SCHEMA_SVCS_STR-${SCHEMA_SVCS-migrate neo4j-init}}"
+export SCHEMA_SVCS_STR="${SCHEMA_SVCS_STR-${SCHEMA_SVCS-migrate neo4j-init seaweedfs-init}}"
 read -r -a SCHEMA_SVCS <<< "$SCHEMA_SVCS_STR" || true
 
 # [ADAPT] the files the schema one-shots apply. Under ROLLBACK=on, a deploy refuses a rollback when any
@@ -76,9 +76,9 @@ IMAGE_KEEP=2
 # an unset ${VAR} in compose becomes an empty string and the service breaks silently.
 # +public lists the optional public-origin keys, which ship commented out in .env.template.
 declare -A MODIFIER_REQUIRES=(
-  [env_override]="DATABASE_URL REDIS_URL NEO4J_URL API_HOST API_PORT ENGINE_HOST ENGINE_PORT DASHBOARD_HOST DASHBOARD_PORT"
+  [env_override]="DATABASE_URL REDIS_URL NEO4J_URL S3_ENDPOINT API_HOST API_PORT ENGINE_HOST ENGINE_PORT DASHBOARD_HOST DASHBOARD_PORT"
   [public]="PUBLIC_URL HTTP_PORT HTTPS_PORT"
-  [expose_db]="POSTGRES_PORT REDIS_PORT NEO4J_BOLT_PORT"   # a blank port would publish a random one
+  [expose_db]="POSTGRES_PORT REDIS_PORT NEO4J_BOLT_PORT S3_PORT"   # a blank port would publish a random one
 )
 
 # Project name: let docker compose decide it from .env's COMPOSE_PROJECT_NAME (or the repo

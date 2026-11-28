@@ -59,7 +59,7 @@ The plan still lists every service in the file set and marks the subset, so the 
 `docker/presets.yaml` holds one line per preset:
 
 ```yaml
-dev: "--config base +expose_db --services postgres,redis,neo4j"
+dev: "--config base +expose_db --services postgres,redis,neo4j,seaweedfs"
 local: "--config base +expose_web"
 public: "--config base +public"
 ```
@@ -96,18 +96,19 @@ Bare `ctl up` in a terminal walks config, modifiers, services, plan, confirm. An
 
 ## Worked example — the database
 
-The engines live directly in `base` with no ports. Two one-shot services live beside them:
+The engines live directly in `base` with no ports. Three one-shot services live beside them:
 
 | Service | Runs | Image |
 |---|---|---|
 | `migrate` | `sqlx migrate run` on `apps/database/postgres/migrations/`, mounted read-only from the checkout, each pending file in its own transaction | `ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:<version>@sha256:<digest>`, published by this skill and downloaded when missing: `sqlx-cli` alone, one copy for every project on the machine, run as the caller's own user |
 | `neo4j-init` | `cypher-shell -f init.cypher` | the neo4j image, which ships the shell |
+| `seaweedfs-init` | `apps/database/seaweedfs/init.sh`: creates `S3_BUCKET` when it is missing | the seaweedfs image, which ships curl |
 
-Both run inside the compose network, so no engine port is published for them. Both are idempotent and exit 0 when applied. Every backend waits on them with `condition: service_completed_successfully`; the edge and the server frontend wait on a backend, so they wait too. Compose orders engines, schema, apps by itself. An app never migrates on its own boot. It waits.
+They run inside the compose network, so no engine port is published for them. Each is idempotent and exit 0 when applied. Every backend waits on them with `condition: service_completed_successfully`; the edge and the server frontend wait on a backend, so they wait too. Compose orders engines, schema, apps by itself. An app never migrates on its own boot. It waits.
 
 | Situation | What runs | Ports |
 |---|---|---|
-| `ctl dev` | a running core as it is; a stopped one through `ctl up preset dev --nqa -y --no-build` (the reserved preset: `--config base +expose_db --services postgres,redis,neo4j`), which waits for engine readiness within its startup budget. Then `ctl db migrate up`, then the apps on the host | engines on loopback, so host processes reach them |
+| `ctl dev` | a running core as it is; a stopped one through `ctl up preset dev --nqa -y --no-build` (the reserved preset: `--config base +expose_db --services postgres,redis,neo4j,seaweedfs`), which waits for engine readiness within its startup budget. Then `ctl db migrate up`, then the apps on the host | engines on loopback, so host processes reach them |
 | `ctl up` | `base`: engines, one-shots, apps | none on the engines; the edge through a modifier |
 | `ctl up --services api` | `postgres`, `redis`, `migrate`, `api` | as above |
 | `ctl db migrate` | download the migration image if it is missing, then `docker compose run --rm --no-deps migrate run` against the base config, with the checkout's migrations mounted (`info` for `status`, `run --dry-run` for `check`) | none; the engines must already be up |

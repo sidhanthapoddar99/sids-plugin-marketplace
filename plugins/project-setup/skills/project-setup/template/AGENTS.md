@@ -74,7 +74,7 @@ None.
 |---|---|
 | Backend | `<Python <version> / FastAPI · Rust <version> / Axum>` |
 | Frontend | `<TypeScript, Vite <version>, Tailwind v4, shadcn new-york>` |
-| Data | `<Postgres <version> (+ extensions) · Redis <version> · Neo4j <version>>` |
+| Data | `<Postgres <version> (+ extensions) · Redis <version> · Neo4j <version> · SeaweedFS <version>>` |
 | Containers | docker compose; engines in docker for dev, everything in docker for prod |
 | Config | `.env` + per-backend `config.yaml` |
 | Dev | mise, uv, bun |

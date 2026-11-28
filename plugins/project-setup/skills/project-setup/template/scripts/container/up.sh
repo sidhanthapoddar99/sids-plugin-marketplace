@@ -71,7 +71,7 @@ Presets ($PRESETS_FILE — one \`<name>: \"<arguments>\"\` line each)
   preset              pick one in a terminal, then the same
   preset --list       the stored presets and their lines
   set-preset [<name>] walk the pickers (an existing preset's values preselected), then Save / Save and run.
-                      Flags given here skip their prompt, so \`set-preset x --config base +expose_db --services postgres,redis,neo4j -y\` needs no TTY.
+                      Flags given here skip their prompt, so \`set-preset x --config base +expose_db --services postgres,redis,neo4j,seaweedfs -y\` needs no TTY.
                       A preset stores the stack shape only: --config, +modifier, --services. Run flags
                       (-a, -y, --nqa, --no-build) are given at run time and refused inside the file.
                       The dev preset is reserved: it is the data core ctl dev and ctl dev db start.
@@ -81,7 +81,7 @@ Transcripts
   \`result:\` line, to \$LOGS_DIR/deploy/<UTC time>-<tag>.log. A local tag writes none.
   status [-f]         the newest transcript: its state and last lines · -f follows it to the end
 
-A config publishes no port; modifiers add exposure. The schema one-shots (migrate, neo4j-init) run
+A config publishes no port; modifiers add exposure. The schema one-shots (migrate, neo4j-init, seaweedfs-init) run
 before any app because the apps wait on them — never on app boot." \
 "Example:  ctl up                                # interactive
           ctl up -y                             # local docker: base +expose_web, no prompts

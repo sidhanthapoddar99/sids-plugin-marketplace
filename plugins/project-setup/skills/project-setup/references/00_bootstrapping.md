@@ -64,7 +64,8 @@ Then run these steps in order:
 | No server frontend | `apps/example-dashboard-nextjs/` |
 | No TypeScript frontend and no Rust backend | `bun` in `.mise.toml` |
 | A package under `apps/packages/` that no kept app links | that package |
-| A data engine the answers drop | its schema job (`migrate` for Postgres, `neo4j-init` for Neo4j), which the first row treats as a dropped service too; its name in the `dev` line of `docker/presets.yaml`; `apps/database/<engine>/`; its name in `DATA_SVCS` and `SCHEMA_SVCS` in `scripts/common/_lib.sh` (both are `[ADAPT]` blocks) |
+| A data engine the answers drop | its schema job (`migrate` for Postgres, `neo4j-init` for Neo4j, `seaweedfs-init` for SeaweedFS), which the first row treats as a dropped service too; its name in the `dev` line of `docker/presets.yaml`; `apps/database/<engine>/`; its name in `DATA_SVCS` and `SCHEMA_SVCS` in `scripts/common/_lib.sh` (both are `[ADAPT]` blocks) |
+| No object storage (nothing stores files) | the row above for `seaweedfs`, and the `S3_*` lines with it: the SeaweedFS blocks in `.env.template`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` in `scripts/config/generated-credentials.conf`, the `S3_*` entries on `api` in `docker/compose.base.yaml` and `docker/compose.m.env_override.yaml`, `S3_ENDPOINT` and `S3_PORT` in `MODIFIER_REQUIRES`, and the `storage:` block in the backend's `config.yaml`. `ctl db backup` and `ctl db restore` skip SeaweedFS by themselves once it is out of `DATA_SVCS` |
 | No data engine at all | what `08_ctl.md` § Without a data core lists, `scripts/db/` among it |
 | Private, and no license named | `LICENSE` |
 

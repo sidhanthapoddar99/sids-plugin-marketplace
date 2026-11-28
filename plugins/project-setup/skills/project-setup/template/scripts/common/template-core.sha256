@@ -1,6 +1,6 @@
 # SHA-256 of each shared helper without its [ADAPT] blocks. ctl check compares them.
 # Replace this file with the template's copy when you update scripts/common/; never edit it by hand.
-bdca840d3ee83918b0c9e12edcc0da22a8ca9c1093a9ad7ddf0362d46c7be5cb  scripts/common/_compose_start.sh
+6dd5ae9541fcbb22a2b119a2ed87f9b3de386e9f572d208fa0e98abcdf2525c6  scripts/common/_compose_start.sh
 1cb356c3cdb4360b7f08333987507bee27c0e0d2e82a364c6c9a22a6e71a65bb  scripts/common/_controller-lock.sh
 1ccce206b2efe3802a2bcb883db21f953e63b4302fc4a403a5a672dfa834ec13  scripts/common/_controller.sh
 1f7d7d6726c8e58c227535ed15352087ba708fcfaeb36ccb3b77ce312b20512c  scripts/common/_images.sh

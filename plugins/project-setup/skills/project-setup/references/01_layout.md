@@ -29,7 +29,7 @@ Every repo takes this shape. A repo with one app and a repo with five apps look 
 │   ├── packages/               # shared code. One folder per package    (ui/, types/, tsconfig/)
 │   │   └── <package-name>/
 │   │       └── package.json    #   or pyproject.toml. The manifest lives inside the package
-│   ├── database/               # committed DB config, one folder per engine (postgres/, neo4j/, redis/)
+│   ├── database/               # committed DB config, one folder per engine (postgres/, neo4j/, redis/, seaweedfs/)
 │   ├── notebooks/              # exploration notebooks. Never imported by an app
 │   └── .dockerignore           # the frontend image builds with context ./apps; root ignores do not apply
 ├── scripts/                    # ctl workers: common/ config/ dev/ container/ db/ admin/ test/ gate/ worktree/
@@ -65,7 +65,7 @@ The root holds config, the brief, and folders. Never loose code. Before creating
 | `apps/` | All code: apps, packages, database, notebooks | One app is still `apps/<name>/`. Same shape in every repo. |
 | `scripts/` | `ctl` workers | Copied from `template/scripts/`. Adapted by deletion. |
 | `docker/` | Compose files | Self-contained `compose.base.yaml`, modifiers `compose.m.<name>.yaml`, and service-subset presets in `presets.yaml`. Add other configs only for independent stack shapes. Compose lives here, never inside an app. `09_ctl_docker.md`. |
-| `data/` | Actual data: engine mounts (`postgres/`, `redis/`, `neo4j/`), datasets, uploads, checkpoints | `DATA_DIR`, which `.env.template` derives as `${BASE_DIR}/data`. The default `BASE_DIR=.` puts it here; a deployment host moves it with an absolute `BASE_DIR` (`02_env.md` § Host storage paths). Bind mounts point here. Self-ignored; see `.gitignore` below. |
+| `data/` | Actual data: engine mounts (`postgres/`, `redis/`, `neo4j/`, `seaweedfs/`), datasets, uploads, checkpoints | `DATA_DIR`, which `.env.template` derives as `${BASE_DIR}/data`. The default `BASE_DIR=.` puts it here; a deployment host moves it with an absolute `BASE_DIR` (`02_env.md` § Host storage paths). Bind mounts point here. Self-ignored; see `.gitignore` below. |
 | `logs/` | Produced state: `dev/` logs, `run/` pids, `deploy/` transcripts, `backups/`, `test_build/` | `LOGS_DIR`, derived as `${BASE_DIR}/logs`; `BACKUP_DIR` is `${LOGS_DIR}/backups`. Everything `ctl` writes that is not data. Self-ignored. |
 | `docs/` | Docs site, built with `agent-ks` | Exists only when this repo is the docs home. One product has one docs home: never an in-repo `docs/` and a docs repo both. To scaffold, tell the user to run `/agent-ks-config`; it is interactive, never chain into it. |
 | `memory/` | Optional. Agent working rules, one file per rule set | The rules start as a section of `AGENTS.md`. When that section outgrows one screen, they move here and `AGENTS.md` imports each file with `@memory/<file>.md`. |

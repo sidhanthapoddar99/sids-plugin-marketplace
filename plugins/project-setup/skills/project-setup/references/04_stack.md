@@ -65,7 +65,7 @@ One backend per responsibility. Several backends: `03_routing.md` case 5. An MCP
 | Postgres | Primary relational store. Default for every app with persistent data. `pgvector` for embeddings; reach for an extension (`pg_trgm`, `ltree`, TimescaleDB) before a second engine. |
 | Redis | Cache, sessions, rate limits, queues, streams. Only when there is more than one process: a single worker's cache is a dict. |
 | SQLite | Single-process apps, local tools, tests. The floor when Postgres is too much. Graduate when a second service writes, write concurrency climbs, or an extension is needed. |
-| SeaweedFS | Object store, S3 API. Files and blobs. Never blobs in Redis or Postgres. |
+| SeaweedFS | Object store, S3 API: uploads, exports, media, any file a person keeps. Never blobs in Redis or Postgres. The template ships it as the `seaweedfs` service; apps speak S3 to it, so a hosted S3 can replace it with no code change. Drop it when nothing stores files. |
 | CouchDB | Document store with sync to clients. |
 | LevelDB | Embedded key-value inside one process. |
 | Neo4j | Graph queries. Or a faster embedded alternative when the graph is local. |

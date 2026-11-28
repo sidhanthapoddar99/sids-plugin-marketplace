@@ -139,7 +139,7 @@ compose_start() (
   fi
 
   [[ -z $deploy_target ]] || deploy_record "$deploy_target" || return 1
-  # The schema one-shots (SCHEMA_SVCS: migrate, neo4j-init) run first, each to its end, with no time
+  # The schema one-shots (SCHEMA_SVCS: migrate, neo4j-init, seaweedfs-init) run first, each to its end, with no time
   # limit, and the readiness timeout starts after them. A migration takes as long as its data needs,
   # and a first deploy downloads its image, so neither may spend the apps' start-up time and read as
   # a failed deploy. compose run starts what each one depends on and returns its exit code; the up

@@ -13,6 +13,7 @@ every migration you can.
 | `postgres/` | SQL in `migrations/`, named `<version>_<description>.sql` | `ctl db migrate` and Compose's `migrate` one-shot |
 | `neo4j/` | `init.cypher` constraints and indexes | `neo4j-init` one-shot |
 | `redis/` | `redis.conf` | mounted by Compose |
+| `seaweedfs/` | `init.sh`, which creates the apps' bucket (`S3_BUCKET`) when it is missing | `seaweedfs-init` one-shot |
 
 `ctl db migrate new "add_projects"` creates one SQL file named for the current UTC time, without
 connecting to a database. Write the SQL, then apply it with `ctl db migrate`. Use `status` to list

@@ -52,7 +52,7 @@ Local credential generation is declared in `scripts/config/generated-credentials
 |---|---|
 | Backend | Python `<version>` / FastAPI · Rust `<version>` / Axum · Go `<version>` (CLI) |
 | Frontend | TypeScript, Vite `<version>`, Next.js `<version>`, Astro `<version>`, Tailwind v4, shadcn |
-| Data | Postgres `<version>` + pgvector · Redis `<version>` · Neo4j `<version>` |
+| Data | Postgres `<version>` + pgvector · Redis `<version>` · Neo4j `<version>` · SeaweedFS `<version>` (S3) |
 | Containers | docker compose ≥ 2.24; engines in docker for dev, everything for prod |
 | Config | `.env` + per-backend `config.yaml` |
 | Dev | mise · uv · bun |

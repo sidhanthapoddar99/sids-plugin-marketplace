@@ -210,3 +210,89 @@ def test_a_backup_record_that_holds_no_commit_prevents_every_mutation(sandbox):
     assert result.returncode != 0
     assert "holds no commit" in result.stderr
     assert not mutations(sandbox)
+
+
+# ── SeaweedFS: the objects the rows name ──
+
+def objects_tar(path: Path) -> bytes:
+    import io
+    import tarfile
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w") as archive:
+        info = tarfile.TarInfo("./1.dat")
+        info.size = 6
+        archive.addfile(info, io.BytesIO(b"object"))
+    path.write_bytes(stream.getvalue())
+    return stream.getvalue()
+
+
+def compose_actions(sandbox):
+    return [(record["action"], record["args"][-1]) for record in sandbox.records()
+            if record["action"] in ("dump", "stop", "start", "objects-copy", "objects-restore", "restore")]
+
+
+def test_backup_copies_seaweedfs_cold_after_the_dump(sandbox):
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    result = sandbox.run("db", "backup")
+    assert result.returncode == 0, result.stderr
+    assert [action for action, _ in compose_actions(sandbox)] == ["dump", "stop", "objects-copy", "start"]
+    assert ("stop", "seaweedfs") in compose_actions(sandbox) and ("start", "seaweedfs") in compose_actions(sandbox)
+    [destination] = (sandbox.root / "logs/backups").glob("*")
+    assert (destination / "seaweedfs.tar").stat().st_size > 0
+
+
+@pytest.mark.parametrize("service", ["api", "engine"])
+def test_backup_with_objects_refuses_while_a_writer_runs(sandbox, service):
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    sandbox.services("postgres", "seaweedfs", service)
+    result = sandbox.run("db", "backup")
+    assert result.returncode != 0
+    assert f"{service} is running" in result.stderr
+    assert "dump" not in sandbox.actions()
+
+
+def test_backup_without_objects_runs_beside_a_writer_and_says_it_is_not_recoverable(sandbox):
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    sandbox.services("postgres", "seaweedfs", "api")
+    result = sandbox.run("db", "backup", "--no-objects")
+    assert result.returncode == 0, result.stderr
+    assert [action for action, _ in compose_actions(sandbox)] == ["dump"]
+    assert "not a recoverable backup" in result.stderr
+
+
+def test_backup_restarts_seaweedfs_and_fails_when_the_copy_does_not_read(sandbox):
+    sandbox.env.update(DATA_SVCS="postgres seaweedfs", OBJECTS_NOT_TAR="1")
+    result = sandbox.run("db", "backup")
+    assert result.returncode != 0
+    assert "the backup is incomplete" in result.stderr
+    assert [action for action, _ in compose_actions(sandbox)][-1] == "start"
+
+
+def test_restore_replaces_the_store_with_the_archive_after_postgres(sandbox):
+    directory = archive(sandbox)
+    payload = objects_tar(directory / "seaweedfs.tar")
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    result = sandbox.run("db", "restore", str(directory), "-y")
+    assert result.returncode == 0, result.stderr
+    assert [action for action, _ in compose_actions(sandbox)] == ["restore", "stop", "objects-restore", "start"]
+    record = next(record for record in sandbox.records() if record["action"] == "objects-restore")
+    assert record["stdin"] == payload.decode("latin1")
+
+
+def test_restore_refuses_an_unreadable_object_archive_before_any_change(sandbox):
+    directory = archive(sandbox)
+    (directory / "seaweedfs.tar").write_text("not a tar archive")
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    result = sandbox.run("db", "restore", str(directory), "-y")
+    assert result.returncode != 0
+    assert "does not read as a tar archive" in result.stderr
+    assert not mutations(sandbox)
+
+
+def test_restore_without_an_object_archive_warns_and_keeps_the_store(sandbox):
+    directory = archive(sandbox)
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    result = sandbox.run("db", "restore", str(directory), "-y")
+    assert result.returncode == 0, result.stderr
+    assert "holds no seaweedfs.tar" in result.stderr
+    assert "objects-restore" not in sandbox.actions()

@@ -4,6 +4,6 @@
 # edit this file by hand if you like. A name is [A-Za-z0-9_-]. Comments and blank lines are ignored.
 # `dev` is reserved: it is the data core `ctl dev` and `ctl dev db` start, the DATA_SVCS engines on
 # loopback. The schema step is not in it, because `ctl dev` runs `ctl db migrate` on every launch.
-dev: "--config base +expose_db --services postgres,redis,neo4j"
+dev: "--config base +expose_db --services postgres,redis,neo4j,seaweedfs"
 local: "--config base +expose_web"
 public: "--config base +public"

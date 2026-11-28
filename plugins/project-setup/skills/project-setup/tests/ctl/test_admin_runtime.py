@@ -56,7 +56,17 @@ if tool == "docker":
             elif "redis-cli" in command:
                 action = "redis"
         elif action == "run":
-            action = "neo4j-init" if "neo4j-init" in command else "migration"
+            if "neo4j-init" in command:
+                action = "neo4j-init"
+            elif "seaweedfs-init" in command:
+                action = "seaweedfs-init"
+            elif "seaweedfs" in command and "tar" in command:
+                action = "objects-copy"
+            elif "seaweedfs" in command:
+                action = "objects-restore"
+                payload = sys.stdin.buffer.read().decode("latin1")
+            else:
+                action = "migration"
 record = {"tool": tool, "args": args, "action": action, "stdin": payload, "cwd": os.getcwd()}
 with open(os.environ["RECORD"], "a") as output:
     output.write(json.dumps(record) + "\n")
@@ -75,6 +85,18 @@ elif action == "unrelated-inspect":
     print("running")
 elif action == "dump":
     sys.stdout.write("PGDMPsynthetic archive")
+elif action == "objects-copy":
+    if os.environ.get("OBJECTS_NOT_TAR"):
+        sys.stdout.write("not a tar archive")
+    else:
+        import io, tarfile
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as archive:
+            data = b"synthetic object"
+            info = tarfile.TarInfo("./1.dat")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        sys.stdout.buffer.write(stream.getvalue())
 '''
 
 
@@ -317,6 +339,26 @@ def test_neo4j_init_failure_propagates(sandbox):
     (directory / "init.cypher").write_text("synthetic schema")
     assert sandbox.run("db", "migrate", "up").returncode == 37
     assert sandbox.actions()[-2:] == ["migration", "neo4j-init"]
+
+
+@pytest.mark.parametrize("failure", [None, "seaweedfs-init"])
+def test_migrate_up_creates_the_bucket_after_the_migrations(sandbox, failure):
+    sandbox.env["DATA_SVCS"] = "postgres seaweedfs"
+    if failure:
+        sandbox.env["FAIL_ACTION"] = failure
+    sandbox.migration()
+    directory = sandbox.root / "apps/database/seaweedfs"
+    directory.mkdir(parents=True)
+    (directory / "init.sh").write_text("exit 0\n")
+    assert sandbox.run("db", "migrate", "up").returncode == (37 if failure else 0)
+    assert sandbox.actions()[-2:] == ["migration", "seaweedfs-init"]
+
+
+def test_seaweedfs_shell_opens_the_admin_console(sandbox):
+    sandbox.services("seaweedfs")
+    result = sandbox.run("db", "shell", "seaweedfs")
+    assert result.returncode == 0, result.stderr
+    assert sandbox.records()[-1]["args"][-3:] == ["seaweedfs", "weed", "shell"]
 
 
 @pytest.mark.parametrize("engine", ["redis", "neo4j"])

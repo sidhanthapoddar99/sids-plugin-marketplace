@@ -10,6 +10,12 @@ server:
   host: ${API_HOST}
   port: ${API_PORT}
   prefix: ${API_PREFIX}
+storage:                     # S3-compatible object storage: SeaweedFS under ctl, or a hosted S3
+  endpoint: ${S3_ENDPOINT}
+  region: ${S3_REGION}
+  bucket: ${S3_BUCKET}
+  access_key: ${S3_ACCESS_KEY}
+  secret_key: ${S3_SECRET_KEY}
 engine:
   url: ${ENGINE_URL}         # http://localhost:8080 under ctl dev; http://engine:8080 under docker
 auth:

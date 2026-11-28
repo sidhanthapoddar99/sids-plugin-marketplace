@@ -57,7 +57,8 @@ Rules
             every \${NAME} inside the root .env file names a set key, no cycle (the values ctl hands
             compose and the apps) · TAG is dev, auto, none, a commit or a version · ROLLBACK is off or on ·
             docker compose config validates every config alone, every service with build: has
-            pull_policy: never, and every modifier fits at least one
+            pull_policy: never, no service runs timeout in its health check without init: true
+            (timeout leaves a helper that only an init reaps, so zombies pile up), and every modifier fits at least one
             config (the pair validates) — the fit list is printed, because that is what ctl up offers
             (a modifier whose required keys are blank, such as +public before the public origin is
             uncommented, is skipped and named, the way ctl up refuses it)
@@ -445,9 +446,33 @@ check_storage_paths() {
 }
 check_storage_paths
 
+# timeout_health_services <compose model json> — the services whose health check runs the timeout
+# command while the service has no init: true, one per line. timeout leaves a helper process behind each
+# time its child ends; with no init as process 1 nothing reaps it, so zombies pile up (tens of thousands
+# in days) until docker exec fails. curl --max-time and similar flags bound a probe without a helper.
+timeout_health_services() {
+  jq -r '.services | to_entries[]
+    | select(.value.init != true)
+    | select([.value.healthcheck.test // [] | if type == "array" then .[] else . end | strings
+              | test("(^|[^A-Za-z0-9_.-])timeout([^A-Za-z0-9_.-]|$)")] | any)
+    | .key' <<< "$1"
+}
+# timeout_health_rule <where> <services> [<already named>] — fail once for each service not already named.
+timeout_health_rule() {
+  local service named=0
+  while IFS= read -r service; do
+    [[ -n $service ]] || continue
+    grep -Fxq -- "$service" <<< "${3:-}" && continue
+    named=1
+    fail "$1: $service runs timeout in its health check without init: true — each run leaves a process nothing reaps; add init: true to $service, or bound the probe with its own flag (curl --max-time)"
+  done <<< "$2"
+  return "$named"
+}
+
 if [[ "$(docker_state)" == ok ]] && (( have_env )); then
   step "compose config (the root .env file supplies \${VAR}, resolved as ctl up hands them on)"
   # every config must stand alone
+  declare -A cfg_hung=()
   mapfile -t cfgs < <(list_configs)
   (( ${#cfgs[@]} )) || fail "no config in $DOCKER_DIR/ (docker/compose.<name>.yaml)"
   for c in "${cfgs[@]}"; do
@@ -456,6 +481,7 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
   done
   # ctl builds every service with build: from source, so each says pull_policy: never: a missing image
   # is then an error, never a download from a registry
+  have_jq() { command -v jq >/dev/null; }
   if require_tools jq; then
     for c in "${cfgs[@]}"; do
       model=$(compose_cmd -f "$(config_file "$c")" config --format json 2>/dev/null) || continue   # named above
@@ -463,6 +489,10 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
         || { fail "config $c: jq cannot read the compose model, so the pull_policy rule did not run"; continue; }
       if [[ -n $pulled ]]; then fail "config $c: $pulled built from source without pull_policy: never — compose would pull a missing image from REGISTRY"
       else ok "config $c: every built service has pull_policy: never"; fi
+      if hung=$(timeout_health_services "$model"); then
+        cfg_hung[$c]=$hung
+        timeout_health_rule "config $c ($(config_file "$c"))" "$hung" && ok "config $c: no health check runs timeout without init: true"
+      else fail "config $c: jq cannot read the compose model, so the health-check timeout rule did not run"; fi
     done
   else fail "the pull_policy rule needs jq (named above)"; fi
   # every modifier must fit at least one config; the fit list is what ctl up offers for each config.
@@ -472,6 +502,13 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
     mapfile -t blank < <(modifier_blank_keys "$m")
     if (( ${#blank[@]} )); then warn "+$m — skipped: needs ${blank[*]} set in .env (ctl up refuses it the same way)"; continue; fi
     fits=(); for c in "${cfgs[@]}"; do modifier_fits "$c" "$m" && fits+=("$c"); done
+    # A modifier may add a health check, or one that runs timeout, to a service of the config.
+    for c in "${fits[@]}"; do
+      if have_jq && model=$(compose_cmd -f "$(config_file "$c")" -f "$(modifier_file "$m")" config --format json 2>/dev/null) \
+        && hung=$(timeout_health_services "$model"); then
+        timeout_health_rule "+$m on config $c ($(modifier_file "$m"))" "$hung" "${cfg_hung[$c]:-}" || true
+      fi
+    done
     if (( ${#fits[@]} )); then ok "+$m fits: ${fits[*]}"
     else fail "+$m fits no config — $(compose_cmd -f "$BASE" -f "$(modifier_file "$m")" config -q 2>&1 | head -1)"; fi
   done < <(list_modifiers)

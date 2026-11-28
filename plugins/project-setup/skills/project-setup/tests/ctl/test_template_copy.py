@@ -105,9 +105,9 @@ def test_verify_fails_a_copy_whose_helpers_were_rewritten(tmp_path: Path) -> Non
 def test_adapt_knobs_pass_and_any_other_edit_fails(tmp_path: Path) -> None:
     root = copied(tmp_path / "repo")
     lib = root / "scripts/common/_lib.sh"
-    edit(lib, "DATA_SVCS-postgres redis neo4j}", "DATA_SVCS-postgres}")
-    edit(lib, "SCHEMA_SVCS-migrate neo4j-init}", "SCHEMA_SVCS-migrate}")
-    edit(lib, '[expose_db]="POSTGRES_PORT REDIS_PORT NEO4J_BOLT_PORT"', '[expose_db]="POSTGRES_PORT"')
+    edit(lib, "DATA_SVCS-postgres redis neo4j seaweedfs}", "DATA_SVCS-postgres}")
+    edit(lib, "SCHEMA_SVCS-migrate neo4j-init seaweedfs-init}", "SCHEMA_SVCS-migrate}")
+    edit(lib, '[expose_db]="POSTGRES_PORT REDIS_PORT NEO4J_BOLT_PORT S3_PORT"', '[expose_db]="POSTGRES_PORT"')
     edit(lib, "PORT_PRESETS:-5380 5381 5382 4173", "PORT_PRESETS:-5380")
     assert core_problems(root).returncode == 0, core_problems(root).stdout
     edit(lib, "load_env_files() {", "load_env_files() { : ;")

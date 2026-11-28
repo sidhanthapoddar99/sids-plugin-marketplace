@@ -363,6 +363,36 @@ def test_check_names_a_built_service_without_pull_policy_never(tmp_path: Path, p
         assert "config fixture: api built from source without pull_policy: never" in result.stderr, result.stderr
 
 
+@pytest.mark.parametrize(("test", "init", "named"), [
+    (["CMD-SHELL", "timeout 2 curl -fs http://127.0.0.1/"], None, True),
+    (["CMD", "/bin/busybox", "timeout", "2", "curl", "http://127.0.0.1/"], None, True),
+    ("/usr/bin/timeout 2 curl -fs http://127.0.0.1/", False, True),
+    (["CMD-SHELL", "timeout 2 curl -fs http://127.0.0.1/"], True, False),
+    (["CMD-SHELL", "curl --max-time 2 --connect-timeout 1 -fs http://127.0.0.1/"], None, False),
+])
+def test_check_names_a_health_check_that_runs_timeout_without_init(tmp_path: Path, test, init, named: bool) -> None:
+    store = {"image": "example/store:1", "healthcheck": {"test": test, "timeout": "3s"},
+             **({} if init is None else {"init": init})}
+    env = fixture_env(tmp_path, {"store": store}, declared_checks=False)
+    result = subprocess.run(["bash", str(CHECK)], env=env, text=True, capture_output=True, timeout=60)
+    named_lines = [line for line in result.stderr.splitlines() if "store runs timeout in its health check without init: true" in line]
+    if named:
+        assert result.returncode != 0
+        assert len(named_lines) == 1 and "compose.fixture.yaml" in named_lines[0], result.stderr
+    else:
+        assert not named_lines, result.stderr
+        assert "config fixture: no health check runs timeout without init: true" in result.stdout, result.stdout + result.stderr
+
+
+def test_no_template_service_runs_timeout_in_a_health_check_without_init() -> None:
+    import re
+    for file, name, service in compose_services():
+        test = (service.get("healthcheck") or {}).get("test") or []
+        words = " ".join(test) if isinstance(test, list) else test
+        if re.search(r"(^|[^A-Za-z0-9_.-])timeout([^A-Za-z0-9_.-]|$)", words):
+            assert service.get("init") is True, f"{file}: {name} runs timeout in its health check without init: true"
+
+
 @pytest.mark.parametrize(("setting", "passes"), [("off", True), ("on", True), ("", True), ("maybe", False)])
 def test_check_names_an_unknown_rollback_setting(tmp_path: Path, setting: str, passes: bool) -> None:
     env = fixture_env(tmp_path, {"api": {"build": ".", "image": "example/api:dev", "pull_policy": "never"}})

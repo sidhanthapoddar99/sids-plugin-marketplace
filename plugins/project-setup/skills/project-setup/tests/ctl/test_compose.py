@@ -155,13 +155,13 @@ def test_dev_preset_selects_only_data_core_with_loopback_ports(compose_root: Pat
     assert "+expose_db" in arguments
     selected = set(arguments[arguments.index("--services") + 1].split(","))
     # The data core is the engines alone; ctl dev runs the schema step through ctl db migrate.
-    assert selected == {"postgres", "redis", "neo4j"}
+    assert selected == {"postgres", "redis", "neo4j", "seaweedfs"}
     model = render(compose_root, "base", "m.expose_db")
     dependencies = set(selected)
     for service in selected:
         dependencies.update(model["services"][service].get("depends_on", {}))
     assert dependencies == selected
-    assert not selected.intersection({"api", "engine", "web", "dashboard", "migrate", "neo4j-init"})
+    assert not selected.intersection({"api", "engine", "web", "dashboard", "migrate", "neo4j-init", "seaweedfs-init"})
     for service in selected:
         # ctl dev db starts the core with --no-build, so every engine is a pulled image
         assert "build" not in model["services"][service]
@@ -171,7 +171,29 @@ def test_dev_preset_selects_only_data_core_with_loopback_ports(compose_root: Pat
 
 def test_base_is_self_contained_without_development_proxy(compose_root: Path) -> None:
     model = render(compose_root, "base")
-    assert set(model["services"]) == {"api", "engine", "web", "dashboard", "postgres", "redis", "neo4j", "migrate", "neo4j-init"}
+    assert set(model["services"]) == {"api", "engine", "web", "dashboard", "postgres", "redis", "neo4j", "seaweedfs", "migrate", "neo4j-init", "seaweedfs-init"}
     assert all(not service.get("ports") and service.get("network_mode") != "host" for service in model["services"].values())
     assert not (compose_root / "docker/compose.db.yaml").exists()
     assert not (compose_root / "docker/compose.dev.yaml").exists()
+
+
+def test_seaweedfs_listens_only_through_s3_and_is_healthy_only_when_it_accepts_writes(compose_root: Path) -> None:
+    model = render(compose_root, "base", "m.expose_db", S3_ACCESS_KEY="synthetic-access", S3_SECRET_KEY="synthetic-secret")
+    store = model["services"]["seaweedfs"]
+    # weed is process 1 without an init, and it never reaps what a health check leaves behind
+    assert store["init"] is True
+    command = store["command"] if isinstance(store["command"], list) else shlex.split(store["command"])
+    assert {"-ip=127.0.0.1", "-ip.bind=127.0.0.1", "-s3.ip.bind=0.0.0.0"} <= set(command)
+    assert [(port["target"], port["host_ip"]) for port in store["ports"]] == [(8333, "127.0.0.1")]
+    assert store["environment"] == {"AWS_ACCESS_KEY_ID": "synthetic-access", "AWS_SECRET_ACCESS_KEY": "synthetic-secret"}
+    assert [volume["target"] for volume in store["volumes"]] == ["/data"]
+    assert store["volumes"][0]["source"].endswith("/data/seaweedfs")
+    probe = " ".join(store["healthcheck"]["test"])
+    assert not re.search(r"(^|[^A-Za-z0-9_.-])timeout([^A-Za-z0-9_.-]|$)", probe)
+    assert "--max-time" in probe and "/dir/lookup?collection=_readiness_probe" in probe and "= 404" in probe
+    init = model["services"]["seaweedfs-init"]
+    assert init["depends_on"]["seaweedfs"]["condition"] == "service_healthy"
+    assert init["image"] == store["image"]
+    api = model["services"]["api"]
+    assert api["environment"]["S3_ENDPOINT"] == "http://seaweedfs:8333"
+    assert api["depends_on"]["seaweedfs-init"]["condition"] == "service_completed_successfully"

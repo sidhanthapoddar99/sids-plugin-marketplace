@@ -42,6 +42,11 @@ services:
       AUTH_ENABLED: "TRUE"                       # a literal: the container listens on 0.0.0.0, so FALSE never applies
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
       ENCRYPTION_KEY_PYTHON: ${ENCRYPTION_KEY_PYTHON}
+      S3_ENDPOINT: http://seaweedfs:8333          # object storage by service name; +env_override swaps it
+      S3_REGION: ${S3_REGION}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
       # PUBLIC_URL arrives only with +public (compose.m.public.yaml); absent = relative URLs only
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8000${API_PREFIX}/ready || exit 1"]
@@ -56,6 +61,7 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+      seaweedfs-init: { condition: service_completed_successfully }
 
   engine:
     <<: *defaults
@@ -215,6 +221,40 @@ services:
       resources:
         limits: { memory: 2g }
 
+  # S3-compatible object storage: the files the apps keep (uploads, exports, media), whose rows live in
+  # Postgres. Apps speak S3 to it, so a hosted S3 can replace it through +env_override.
+  seaweedfs:
+    <<: *engine
+    image: chrislusf/seaweedfs:<version>
+    # weed runs as process 1 and never reaps a child it did not start, so a process a health check leaves
+    # behind stays as a zombie; they pile up until docker exec fails. init: true makes a small init
+    # process 1, which reaps them. ctl check refuses a health check that runs timeout without it.
+    init: true
+    # Only the S3 gateway, which checks the key, listens on the network. The master, volume and filer
+    # APIs check nothing, so they listen on the container's loopback only.
+    command: server -dir=/data -s3 -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.ip.bind=0.0.0.0
+    environment:
+      # The one S3 identity. SeaweedFS takes it from these two names while it has no S3 config file and
+      # no IAM config in its filer, so a changed key needs a restart and no file rewrite.
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - "${DATA_DIR}/seaweedfs:/data"
+    healthcheck:
+      # Healthy means writes are accepted. S3 and the master answer within seconds of a restart, but the
+      # master refuses writes until it has reloaded its volumes. Until then its lookup of an absent volume
+      # answers 503, and 404 once it can place writes. The probe collection's name starts with _, which no
+      # S3 bucket can. curl's --max-time bounds each request, so the check needs no timeout command.
+      test: ["CMD-SHELL", "[ \"$$(curl --silent --fail --fail-early --noproxy '*' --max-time 2 -o /dev/null http://127.0.0.1:8333/healthz -o /dev/null http://127.0.0.1:9333/readyz --next --silent --noproxy '*' --max-time 2 -o /dev/null --write-out '%{http_code}' 'http://127.0.0.1:9333/dir/lookup?collection=_readiness_probe&volumeId=4294967295')\" = 404 ]"]
+      start_period: 120s
+      start_interval: 2s                        # checked every 2 s while it starts, so a writer waits seconds, not an interval
+      interval: 30s
+      timeout: 6s
+      retries: 3
+    deploy:
+      resources:
+        limits: { memory: 2g }
+
   # ── schema, one-shot ──
   # The published SQLx image: the sqlx program and nothing else, built by the project-setup skill's repo
   # (plugins/project-setup/images/psg-sqlx-migrate). The tag is the sqlx-cli version, and Docker runs the
@@ -242,3 +282,17 @@ services:
     entrypoint: ["sh", "-c", "cypher-shell -a bolt://neo4j:7687 -u neo4j -p \"$$NEO4J_PASSWORD\" -f /init/init.cypher"]
     depends_on:
       neo4j: { condition: service_healthy }
+
+  seaweedfs-init:
+    <<: *oneshot
+    image: chrislusf/seaweedfs:<version>        # same image as the engine: it ships curl
+    environment:
+      S3_REGION: ${S3_REGION}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - "./apps/database/seaweedfs:/init:ro"
+    entrypoint: ["sh", "/init/init.sh"]         # creates S3_BUCKET when it is missing
+    depends_on:
+      seaweedfs: { condition: service_healthy }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30.0
+
+- **SeaweedFS, S3-compatible object storage, is a template engine** beside PostgreSQL, Redis and Neo4j. Two products ran it by hand. Both health checks ran `timeout 2 curl` every 3 s in a container where `weed` is process 1 and never reaps, so the helper `timeout` leaves behind piled up as zombies: 36,000 in 34 hours in one, 93,000 in three days in the other, until `docker exec` failed and the store read as unhealthy. The template's service:
+  - **`init: true`**, so a small init is process 1 and reaps whatever a check leaves.
+  - **Only the S3 gateway listens on the network.** The master, volume and filer APIs check no key, so they bind the container's loopback; `+expose_db` publishes the S3 port alone, on loopback.
+  - **One S3 key with no config file.** `ctl setup` generates `S3_ACCESS_KEY` and `S3_SECRET_KEY`; compose hands them in as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, which SeaweedFS uses while it has no S3 config file. A new key takes a restart, and no `s3.json` needs rewriting.
+  - **Healthy means writes are accepted.** After a restart S3 answers in seconds but the master refuses writes until it has reloaded its volumes. The check asks the master to look up an absent volume in a reserved collection: 503 until it can place writes, 404 after. Each request is bounded by `curl --max-time`, never `timeout`. It checks every 2 s while starting and every 30 s after. Checked on 4.55: the check turned healthy at the first accepted write after a restart with data.
+  - **`seaweedfs-init`** (`apps/database/seaweedfs/init.sh`), a schema one-shot like `neo4j-init`, creates `S3_BUCKET` when it is missing. `ctl db migrate up` runs it when `seaweedfs` is in `DATA_SVCS`, and the API waits on it.
+  - **`ctl db backup` copies the objects with the rows.** The rows name the objects, so a dump without the matching copy is not a recoverable backup. With `seaweedfs` in the data core, a backup refuses while an app container or a `ctl dev` process runs, dumps, then stops SeaweedFS, tars its store into `seaweedfs.tar`, checks the archive lists, and starts it again. `--no-objects` skips the copy and says the folder is not recoverable. `ctl db restore` checks `seaweedfs.tar` before any change and replaces the store with it after PostgreSQL. The writer check is one shared helper, `scripts/db/_writers.sh`, which restore used inline before.
+  - `ctl db shell seaweedfs` opens `weed shell`. `DATA_SVCS`, `SCHEMA_SVCS`, `MODIFIER_REQUIRES`, the `dev` preset and `+env_override` (`S3_ENDPOINT`) name it; `template-core.sha256` is regenerated. `00_bootstrapping.md` has a "No object storage" row, and `04_stack.md`, `06_backend.md`, `08_ctl.md`, `09_ctl_docker.md` and `10_production.md` say how to run it, and that a backup is the dump and the object copy together.
+- **`ctl check` refuses a health check that runs `timeout` without `init: true`**, naming the service and the file, because each run leaves a process that nothing reaps. It reads the compose model of every config, and of every modifier on each config it fits. A probe bounded by its own flag, such as `curl --max-time` or `--connect-timeout`, passes.
+
 ## 0.29.0
 
 Two fixes from the move of three products from Flyway to SQLx:

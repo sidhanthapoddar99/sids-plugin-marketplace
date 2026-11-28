@@ -94,3 +94,7 @@ if [[ $mode == up && -f apps/database/neo4j/init.cypher && " ${DATA_SVCS[*]} " =
   source "$CTL_ROOT/scripts/common/_runtime.sh"
   runtime_run neo4j-init
 fi
+if [[ $mode == up && -f apps/database/seaweedfs/init.sh && " ${DATA_SVCS[*]} " == *" seaweedfs "* ]]; then
+  source "$CTL_ROOT/scripts/common/_runtime.sh"
+  runtime_run seaweedfs-init
+fi
