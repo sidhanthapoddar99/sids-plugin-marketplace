@@ -5,7 +5,9 @@
 # A part is something people receive with its own version: a product, a service, a package, a CLI, a
 # WASM module. Each part names where its version lives and which paths ship it.
 #   - It goes up when the branch changes a path that ships it since <base>: the patch part, or the
-#     part --minor or --major names. See project-setup/references/15_releases.md for shipping paths.
+#     part --minor or --major names.
+#   - A . part includes docker/ and skips ctl, scripts/ and .github/.
+#     Tests, fixtures and Markdown are excluded for every part.
 #   - A part whose version the branch already raised keeps that number.
 #   - A repo with no parts sets none, and so does a branch that ships nothing.
 #
