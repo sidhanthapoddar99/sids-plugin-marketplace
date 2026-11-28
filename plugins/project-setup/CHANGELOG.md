@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+Two fixes from the move of three products from Flyway to SQLx:
+
+- **A password a URL takes must be URL-safe.** `DATABASE_URL` and `REDIS_URL`, in `.env.template` and in compose, put `POSTGRES_PASSWORD`, `POSTGRES_USER` and `REDIS_PASSWORD` into the URL unencoded. A password set by hand with `@ : / ? # %` or a space broke the URL, so the next deploy failed at its migration. A new `url_credential_problems` in `_lib.sh` reads every URL in `.env.template` and the compose files and names each value it takes that holds anything but letters, digits and `. _ ~ -`. `ctl check`, `ctl dev`, `ctl up` and `ctl db migrate up` refuse such a value. Generated credentials always pass.
+- **Migrations no longer spend the start-up time limit.** `ctl up` ran the schema one-shots inside its timed `compose up`, so a long but correct migration, or the first download of the migration image, read as "activation failed or timed out". Each one-shot in `SCHEMA_SVCS` now runs first with `compose run`, to its end, and the 120 seconds start after them. A failed one stops the start before any app runs.
+- **Tests.** `test_dev_data_core.py`'s fake `docker stop` still expected `--time 10`, so four of its stop tests failed after 0.28.1. The fake now reads the container from the stop and the grace from `StopTimeout`.
+
 ## 0.28.2
 
 - **`ctl check`'s migration rule compares migrations only.** It ran `git diff` over the whole `apps/database/postgres/migrations/` folder, so editing a `README.md` kept there failed the check as an edited migration. It now compares only the `.sql` files directly in the folder, the files SQLx applies; the newest version on the default branch is read from the same files.

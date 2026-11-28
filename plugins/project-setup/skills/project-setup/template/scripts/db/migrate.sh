@@ -57,6 +57,8 @@ case "$mode" in
     # Applying migrations is a deploy's step, so it passes the same rollback guard and moves the same
     # record as ctl up; a later ctl up at an older commit then counts as a rollback. A local build skips both.
     # A build the tag refuses migrates nothing, so it is refused before the record moves.
+    problems=$(url_credential_problems)
+    [[ -z $problems ]] || { while IFS= read -r problem; do err "$problem"; done <<< "$problems"; die "fix the settings above in .env before migrating"; }
     resolve_storage_dirs || exit 1
     image_tag_buildable || exit 1
     deploy_target=$(deploy_guard) || exit 1

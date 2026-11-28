@@ -57,7 +57,7 @@ if args[0] == "ps":   # docker ps: the containers that use an image
     if ancestor in fixture.get("in_use", []):
         print("f1x7ure0c0n7")
     sys.exit(0)
-commands = {"config", "version", "build", "up", "ps", "stop", "logs"}
+commands = {"config", "version", "build", "up", "run", "ps", "stop", "logs"}
 command = next((part for part in args if part in commands), "")
 if command == "config":
     if "--services" in args:
@@ -72,6 +72,9 @@ elif command == "build":
 elif command == "up":
     time.sleep(fixture.get("up_delay", 0))
     sys.exit(fixture.get("up_exit", 0))
+elif command == "run":
+    time.sleep(fixture.get("run_delay", 0))
+    sys.exit(fixture.get("run_exit", 0))
 elif command == "ps" and "--services" in args:
     print("\n".join(fixture.get("running", services)))
 elif command == "ps":
@@ -166,6 +169,38 @@ def test_all_services_build_without_subset(tmp_path: Path) -> None:
     assert run(env).returncode == 0
     assert calls(tmp_path, "build")[0][-2:] == ["build", "--with-dependencies"]
     assert {entry[-1] for entry in calls(tmp_path, "ps")} == {"api", "web"}
+
+
+SCHEMA_MODEL = {
+    "api": {"depends_on": {"migrate": {"condition": "service_completed_successfully"}}},
+    "migrate": {},
+}
+
+
+def test_a_migration_runs_to_its_end_before_the_start_up_limit_begins(tmp_path: Path) -> None:
+    # The migration takes longer than the whole start-up limit, and the start still succeeds.
+    env = fixture_env(tmp_path, SCHEMA_MODEL, run_delay=2.5,
+                      states={"migrate": [{"Status": "exited", "ExitCode": 0}]})
+    result = run(env, "api", timeout=2, schema="migrate")
+    assert result.returncode == 0, result.stderr
+    recorded = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    schema = calls(tmp_path, "run")
+    assert [entry[-4:] for entry in schema] == [["run", "--rm", "-T", "migrate"]]
+    assert recorded.index(schema[0]) < recorded.index(calls(tmp_path, "up")[0])
+
+
+def test_a_failed_migration_starts_no_app(tmp_path: Path) -> None:
+    env = fixture_env(tmp_path, SCHEMA_MODEL, run_exit=3)
+    result = run(env, "api", schema="migrate")
+    assert result.returncode == 3, result.stderr
+    assert "migrate failed (status 3), so no app was started" in result.stderr
+    assert not calls(tmp_path, "up")
+
+
+def test_a_service_outside_the_schema_list_is_not_run_first(tmp_path: Path) -> None:
+    env = fixture_env(tmp_path, SCHEMA_MODEL, states={"migrate": [{"Status": "exited", "ExitCode": 0}]})
+    assert run(env, "api").returncode == 0
+    assert not calls(tmp_path, "run")
 
 
 def test_missing_build_dependency_support_fails_before_activation(tmp_path: Path) -> None:

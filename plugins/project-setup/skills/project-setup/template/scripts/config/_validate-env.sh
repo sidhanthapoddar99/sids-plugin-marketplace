@@ -43,6 +43,7 @@ validate_dev_env() {
         [[ $value == /* && $value != *[[:space:]?#]* ]] || { err "$key must be an absolute URL path without a query or fragment"; rc=1; } ;;
     esac
   done < .env.template
+  while IFS= read -r problem; do err "$problem"; rc=1; done < <(url_credential_problems)
   (( rc == 0 )) || die "configuration is invalid — fix the named settings and retry"
   ok "development configuration is valid"
 }

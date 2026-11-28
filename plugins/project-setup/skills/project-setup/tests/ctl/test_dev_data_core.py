@@ -107,11 +107,14 @@ if args[0] == "inspect":
             print(container["health"] if running and container.get("health") else container["state"])
         elif "Ports" in form:
             print(" ".join(container.get("ports", [])))
+        elif "StopTimeout" in form:
+            print(container.get("stop_timeout", 10))
         elif "State.Running" in form:
             print("true false false" if running else "false false false")
     sys.exit(0)
 if args[0] == "stop":
-    for identifier in args[3:]:
+    assert "--time" not in args, "docker stop takes no --time: each container waits its own stop_grace_period"
+    for identifier in args[1:]:
         by_id[identifier]["state"] = "exited"
     save()
     sys.exit(0)

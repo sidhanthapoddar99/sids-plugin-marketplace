@@ -76,7 +76,7 @@ compose_start() (
   local start_attach="$1" start_timeout="$2"; shift 2
   local start_child='' start_activated=0 start_deadline model selected start_contract build_help='' status service
   local required oneshot health replicas start_long_running=0 deploy_target
-  local -a start_services=() start_pending=()
+  local -a start_services=() start_pending=() start_schema=()
   local -A start_warned=()
   (( ! start_build )) || image_tag_buildable || return 1
   [[ $start_attach =~ ^[01]$ && $start_timeout =~ ^[1-9][0-9]*$ ]] || {
@@ -115,6 +115,7 @@ compose_start() (
   [[ -n $start_contract ]] || { err "no services selected for startup"; return 1; }
   while IFS=$'\t' read -r service required oneshot health replicas; do
     start_services+=("$service")
+    [[ $required == true && " ${SCHEMA_SVCS[*]} " == *" $service "* ]] && start_schema+=("$service")
     if [[ $required == true && $oneshot == false ]]; then
       start_long_running=1
       if [[ $health != true ]]; then
@@ -138,6 +139,19 @@ compose_start() (
   fi
 
   [[ -z $deploy_target ]] || deploy_record "$deploy_target" || return 1
+  # The schema one-shots (SCHEMA_SVCS: migrate, neo4j-init) run first, each to its end, with no time
+  # limit, and the readiness timeout starts after them. A migration takes as long as its data needs,
+  # and a first deploy downloads its image, so neither may spend the apps' start-up time and read as
+  # a failed deploy. compose run starts what each one depends on and returns its exit code; the up
+  # below runs it again and finds nothing left to apply. Ctrl-C still stops it.
+  for service in "${start_schema[@]}"; do
+    step "${compose_base[*]} run --rm -T $service   (schema, before the ${start_timeout}s start-up limit)"
+    "${compose_base[@]}" run --rm -T "$service" &
+    start_child=$!
+    status=0; wait "$start_child" || status=$?
+    start_child=''
+    (( status == 0 )) || { err "$service failed (status $status), so no app was started"; return "$status"; }
+  done
   start_deadline=$((SECONDS + start_timeout))
   step "${compose_base[*]} up -d --no-build $*"
   start_activated=1

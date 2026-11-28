@@ -438,6 +438,10 @@ check_storage_paths() {
     fi
   fi
   pass "DATA_DIR, LOGS_DIR and BACKUP_DIR derive from BASE_DIR$owned"
+  if [[ -f .env ]]; then
+    while IFS= read -r problem; do fail ".env: $problem"; done < <(url_credential_problems)
+    pass "every credential a URL takes as it is holds only URL-safe characters"
+  fi
 }
 check_storage_paths
 

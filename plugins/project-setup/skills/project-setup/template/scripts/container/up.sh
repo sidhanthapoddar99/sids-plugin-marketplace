@@ -196,6 +196,8 @@ if [[ $mode == preset ]]; then
 fi
 
 require_env
+problems=$(url_credential_problems)
+[[ -z $problems ]] || { while IFS= read -r problem; do err "$problem"; done <<< "$problems"; die "fix the settings above in .env before the stack starts"; }
 resolve_storage_dirs
 require_docker
 

@@ -151,6 +151,43 @@ def test_a_value_keeps_every_equals_sign(tmp_path: Path) -> None:
     assert values == {"PAD1": "dGVzdA=", "PAD2": "dGVzdDE==", "PAIR": "a=b", "EQ": "=", "BARE": "", "LAST": "x="}
 
 
+URL_TEMPLATE = (
+    "POSTGRES_USER=app\nPOSTGRES_PASSWORD=\nPOSTGRES_DB=app\nREDIS_PASSWORD=\nAPI_PREFIX=/api\n"
+    "DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}\n"
+    "PAGE_URL=http://localhost${API_PREFIX}\n"
+)
+
+
+@pytest.mark.parametrize("password", ["p@ss", "a:b", "a/b", "a?b", "a#b", "50%", "two words", "x[1]"])
+def test_a_password_a_url_takes_unencoded_must_be_url_safe(tmp_path: Path, password: str) -> None:
+    (tmp_path / ".env.template").write_text(URL_TEMPLATE)
+    (tmp_path / "docker").mkdir()
+    (tmp_path / "docker/compose.base.yaml").write_text(
+        "services:\n  cache:\n    environment:\n      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0\n")
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "NO_COLOR": "1", "CTL_ROOT": str(tmp_path)}
+    script = 'source "$1"; cd "$CTL_ROOT"; require_env; url_credential_problems'
+    for body, named in [
+        (f"POSTGRES_PASSWORD={password}\nREDIS_PASSWORD=Ab1.~_-\n", "POSTGRES_PASSWORD"),
+        (f"POSTGRES_PASSWORD=Ab1\nREDIS_PASSWORD={password}\n", "REDIS_PASSWORD"),
+    ]:
+        (tmp_path / ".env").write_text(URL_TEMPLATE.replace("POSTGRES_PASSWORD=\nPOSTGRES_DB=app\nREDIS_PASSWORD=\n", "POSTGRES_DB=app\n") + body)
+        result = subprocess.run(["bash", "-c", script, "bash", str(LIB)], env=env, cwd=tmp_path,
+                                text=True, capture_output=True)
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        assert len(lines) == 1 and lines[0].startswith(named + " holds a character"), result.stdout
+        assert password not in result.stdout
+
+
+def test_safe_credentials_and_a_path_in_a_url_pass(tmp_path: Path) -> None:
+    (tmp_path / ".env.template").write_text(URL_TEMPLATE)
+    (tmp_path / ".env").write_text(URL_TEMPLATE.replace("POSTGRES_PASSWORD=", "POSTGRES_PASSWORD=aZ09._~-"))
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "NO_COLOR": "1", "CTL_ROOT": str(tmp_path)}
+    script = 'source "$1"; cd "$CTL_ROOT"; require_env; url_credential_problems'
+    result = subprocess.run(["bash", "-c", script, "bash", str(LIB)], env=env, cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 0 and result.stdout == "", result.stdout + result.stderr
+
+
 def test_compose_uses_one_explicit_root_env_file(tmp_path: Path) -> None:
     from test_stack import run_lib
 

@@ -276,6 +276,29 @@ check_modifier_env() {
 }
 
 # ── guards ──
+# url_credential_problems — one line for each key whose value a URL takes as it is, in its user and
+# password part, and that holds a character a URL reads as structure. The URLs are the ones
+# .env.template and the compose files build, such as DATABASE_URL from ${POSTGRES_PASSWORD}: neither
+# can percent-encode, so a password with @ : / ? # % or a space would connect to the wrong place, or
+# fail at the next deploy's migration. A generated credential is letters and digits, so only a value
+# set by hand can fail. Run it with the env loaded; it prints nothing when every value is safe.
+url_credential_problems() {
+  local ref file
+  local -a sources=()
+  local -A refs=()
+  for file in "${ENV_FILES[@]/%/.template}" docker/compose*.yaml; do
+    [[ -f $CTL_ROOT/$file ]] && sources+=("$CTL_ROOT/$file")
+  done
+  (( ${#sources[@]} )) || return 0
+  while IFS= read -r ref; do refs[$ref]=1; done < <(
+    grep -ohE '[A-Za-z][A-Za-z0-9+.-]*://[^@[:space:]"'"'"']*@' "${sources[@]}" \
+      | grep -oE '[$][{][A-Za-z_][A-Za-z0-9_]*' | cut -c3- || true)
+  for ref in "${!refs[@]}"; do
+    [[ -v $ref && ${!ref} =~ [^A-Za-z0-9._~-] ]] || continue
+    printf '%s holds a character other than a letter, a digit or . _ ~ -, and a URL takes it unencoded, so the connection would break — choose a value without one (a generated credential: empty it and run ctl setup env)\n' "$ref"
+  done | sort
+}
+
 # read_env_line <key var> <value var> — read one line from stdin and split it at its first `=`, for a
 # loop over KEY=value lines: `while read_env_line k v; do …; done < file`. A line with no `=` is a key
 # with an empty value, and a last line with no newline is still read. Every such loop uses it, because
