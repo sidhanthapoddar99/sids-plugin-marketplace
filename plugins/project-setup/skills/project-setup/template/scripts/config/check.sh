@@ -307,6 +307,9 @@ else
     else
       compared=1; declare -A renamed=()
       while IFS=$'\t' read -r status path; do
+        # Only a .sql file directly in the folder is a migration; SQLx reads nothing else, so a README
+        # or a note beside the migrations may change like any other file.
+        [[ ${path%/*} == "$MIGRATIONS" && $path == *.sql ]] || continue
         name=${path##*/}
         if [[ $status == D* && $name =~ ^V([0-9]+)__(.+\.sql)$ ]]; then
           sqlx_name="${BASH_REMATCH[1]}_${BASH_REMATCH[2]}"
@@ -322,7 +325,7 @@ else
       while IFS= read -r path; do
         name=${path##*/}; on_default[$name]=1
         [[ $name =~ ^([0-9]+)_ ]] && (( 10#${BASH_REMATCH[1]} > latest )) && latest=$((10#${BASH_REMATCH[1]}))
-      done < <(git ls-tree -r --name-only "$default" -- "$MIGRATIONS" | grep '\.sql$')
+      done < <(git ls-tree -r --name-only "$default" -- "$MIGRATIONS" | grep -E "^$MIGRATIONS/[^/]+\\.sql$")
       for version in "${!migration_versions[@]}"; do
         name=${migration_versions[$version]}
         [[ -n ${on_default[$name]:-} || -n ${renamed[$name]:-} ]] && continue

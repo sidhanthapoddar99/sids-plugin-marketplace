@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.2
+
+- **`ctl check`'s migration rule compares migrations only.** It ran `git diff` over the whole `apps/database/postgres/migrations/` folder, so editing a `README.md` kept there failed the check as an edited migration. It now compares only the `.sql` files directly in the folder, the files SQLx applies; the newest version on the default branch is read from the same files.
+
 ## 0.28.1
 
 Four `ctl` fixes in the template, found in a downstream project's full scan:

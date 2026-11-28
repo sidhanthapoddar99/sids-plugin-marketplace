@@ -132,6 +132,25 @@ def test_check_refuses_an_edit_to_a_migration_on_the_default_branch(tmp_path: Pa
     assert "1_start.sql" not in run_worker(tmp_path, CHECK).stderr
 
 
+def test_check_lets_a_file_beside_the_migrations_change(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "main"], check=True)
+    migrations = tmp_path / "apps/database/postgres/migrations"
+    (migrations / "notes").mkdir(parents=True)
+    (migrations / "1_start.sql").write_text("CREATE TABLE a (id int);\n")
+    (migrations / "README.md").write_text("How migrations are written.\n")
+    (migrations / "notes/9_draft.sql").write_text("-- a draft, not a migration\n")
+    git_commit(tmp_path, "base")
+    subprocess.run(["git", "-C", str(tmp_path), "checkout", "-qb", "work"], check=True)
+    (migrations / "README.md").write_text("How migrations are written, and why.\n")
+    (migrations / "notes/9_draft.sql").unlink()
+    (migrations / "2_next.sql").write_text("CREATE TABLE b (id int);\n")
+    git_commit(tmp_path, "docs")
+    result = run_worker(tmp_path, CHECK)
+    assert "none on main changed · new ones sort last" in result.stdout, result.stdout + result.stderr
+    assert "README.md" not in result.stderr and "9_draft" not in result.stderr, result.stderr
+
+
 def test_check_refuses_a_migration_file_git_ignores(tmp_path: Path) -> None:
     """SQLx applies every .sql file in the folder, so an ignored one runs here and never reaches git."""
     scaffold_check(tmp_path, "API_PORT=8000\n")
