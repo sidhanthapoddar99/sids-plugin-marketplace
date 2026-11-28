@@ -81,6 +81,36 @@ test('one part: shipped code raises the patch number once in a Release commit; a
   expect(manifest).toContain('"x": "1.2.3"');
 });
 
+test.each([
+  'docker/compose.base.yaml',
+  'docker/web/Dockerfile',
+  'docker/web/nginx.conf.template',
+  'apps/example-multi-web-app/nginx/nginx.conf.template',
+])('a change to %s raises the whole-repo version only', (path) => {
+  put(join(root, 'VERSION'), '1.2.3\n');
+  versionParts('product VERSION .', 'worker tag:worker/v apps/worker'); land('versioned');
+  put(join(slot(), path), 'runtime change\n'); commitAll(slot(), 'runtime change');
+
+  expect(step('--dry-run')).toBe('product 1.2.3 → 1.2.4');
+  expect(readFileSync(join(slot(), 'VERSION'), 'utf8')).toBe('1.2.3\n');
+  const run = ctl(['merge', 'work']);
+  expect(run.code, run.err).toBe(0);
+  expect(git(root, 'log', '-1', '--format=%s')).toBe('Release: product 1.2.3 → 1.2.4');
+  expect(readFileSync(join(root, 'VERSION'), 'utf8')).toBe('1.2.4\n');
+  expect(git(root, 'tag', '--list')).toBe('');
+});
+
+test('a whole-repo part skips tooling, tests, fixtures and Markdown', () => {
+  put(join(root, 'VERSION'), '1.2.3\n');
+  versionParts('product VERSION'); land('versioned');
+  for (const path of ['ctl', 'scripts/hôte.sh', '.github/workflows/gate.yml', 'tests/sample.sh',
+    'fixtures/sample.json', 'docker/tests/compose.yaml', 'docker/fixtures/compose.yaml', 'docker/README.md']) {
+    put(join(slot(), path), 'tooling or test data\n');
+  }
+  commitAll(slot(), 'tooling and tests');
+  expect(step('--dry-run')).toBe('none');
+});
+
 test('with release workflows, a merge that sets a version says the push releases; without them it does not', () => {
   versionParts('web apps/web/package.json'); land('versioned');
   put(join(slot(), 'apps/web/src/feature.ts'), 'export {};\n'); commitAll(slot(), 'feature');

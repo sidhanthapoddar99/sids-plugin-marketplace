@@ -18,7 +18,7 @@ A version is `<major>.<minor>.<patch>`, written bare in its manifest and shown t
 
 Every part to the right of the raised one becomes 0, as `1.4.2` becomes `1.5.0`, because readers compare versions part by part.
 
-What counts as a change is mechanical: a part whose shipping paths the branch changed gets a patch release. Tests, fixtures and Markdown ship nothing, so a branch that changes only those, or only tooling, ships no version, because people receive nothing new. The minor and major numbers are the person's call, given as `ctl merge <branch> --minor=<part>` or `--major=<part>` (the part may be left out when the repo has one), because only a person knows whether an update adds or breaks.
+A part gets a patch version when the branch changes one of its [shipping paths](#shipping-paths). The minor and major numbers are the person's call, given as `ctl merge <branch> --minor=<part>` or `--major=<part>` (the part may be left out when the repo has one), because only a person knows whether an update adds or breaks.
 
 ## `ctl merge <branch>`
 
@@ -70,6 +70,12 @@ A part whose version moves on another trigger extends this step and records the 
 | an engine's major version | raised by hand, with its own conversion step | kept, and recorded |
 
 The extension keeps the rule: each trigger is a fact the code can read, so no agent decides when a version moves.
+
+### Shipping paths
+
+Each part covers the files and directories it names. Use `.` for a part that covers the whole repo. That includes `docker/` because Compose, Dockerfiles and runtime configuration can change what runs in production. The example Dockerfiles copy app and package files from `apps/`, which `.` already covers.
+
+For a `.` part, skip `ctl`, host scripts under `scripts/` and `.github/` because they are tooling. Skip tests, fixtures and Markdown for every part because they serve verification and documentation. A branch that changes only these files sets no version.
 
 ## Packages
 

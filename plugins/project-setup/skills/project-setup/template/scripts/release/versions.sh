@@ -5,7 +5,7 @@
 # A part is something people receive with its own version: a product, a service, a package, a CLI, a
 # WASM module. Each part names where its version lives and which paths ship it.
 #   - It goes up when the branch changes a path that ships it since <base>: the patch part, or the
-#     part --minor or --major names. Tests, fixtures and Markdown ship nothing.
+#     part --minor or --major names. See project-setup/references/15_releases.md for shipping paths.
 #   - A part whose version the branch already raised keeps that number.
 #   - A repo with no parts sets none, and so does a branch that ships nothing.
 #
@@ -150,9 +150,14 @@ raise() {
 # ships <path> <paths…> — 0 for a changed path under one of the part's paths that reaches people.
 ships() {
   local path=$1 dir; shift
-  case "$path" in *.md|*/tests/*|*/test/*|*/fixtures/*|*/__tests__/*|*.test.*|*_test.go|*_test.rs|test_*.py|*/test_*.py) return 1 ;; esac
+  case "/$path" in
+    *.md|*/tests/*|*/test/*|*/fixtures/*|*/__tests__/*|*.test.*|*_test.go|*_test.rs|*/test_*.py) return 1 ;;
+  esac
   for dir in "$@"; do
-    if [[ $dir == . ]]; then case "$path" in ctl|scripts/*|.github/*|docker/*) continue ;; esac; return 0; fi
+    if [[ $dir == . ]]; then
+      case "$path" in ctl|scripts/*|.github/*) continue ;; esac
+      return 0
+    fi
     [[ $path == "$dir" || $path == "$dir"/* ]] && return 0
   done
   return 1
@@ -177,7 +182,7 @@ if [[ -n $show ]]; then
   done
 fi
 
-mapfile -t changed < <(git diff --name-only --no-renames "$base" HEAD)
+mapfile -d '' -t changed < <(git diff --name-only -z --no-renames "$base" HEAD)
 # shipped_level <paths…> — patch when a changed path ships the part, else nothing.
 shipped_level() {
   local path

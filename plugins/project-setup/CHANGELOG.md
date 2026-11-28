@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1
+
+- `ctl merge` now versions Docker changes for whole-repo parts. See [shipping paths](skills/project-setup/references/15_releases.md#shipping-paths).
+
 ## 0.30.0
 
 - **SeaweedFS, S3-compatible object storage, is a template engine** beside PostgreSQL, Redis and Neo4j. Two products ran it by hand. Both health checks ran `timeout 2 curl` every 3 s in a container where `weed` is process 1 and never reaps, so the helper `timeout` leaves behind piled up as zombies: 36,000 in 34 hours in one, 93,000 in three days in the other, until `docker exec` failed and the store read as unhealthy. The template's service:
