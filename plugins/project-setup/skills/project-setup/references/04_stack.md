@@ -81,7 +81,7 @@ Pick from the requirement, not from habit. Runtime state lives in `data/`, bind-
 | Notebooks | `apps/notebooks/`, a folder the project adds; the template does not carry it. Exploration only, never imported by an app (`01_layout.md` § Inside `apps/`). |
 | Data, checkpoints, outputs | `data/`. Gitignored by `data/.gitignore`. |
 | Environment | Exploration: one shared `uvenv` named env with broad ranges, because heavy GPU libraries are shared across experiments and hard-pinning torch causes CUDA mismatches. A root `uvenv-name` file names it; `ctl` activates it and fails loudly if missing. Exact reproducibility or a shipped model server: that piece becomes its own app with `pyproject.toml` + `uv.lock`; `uv pip compile` is the middle ground. |
-| Docker | Usually none for training. `ctl` keeps `dev`, `test`, `gate`, adds `train --config`, `eval --run`, `nb`, `data-prep`; drops `up`. |
+| Docker | Usually none for training. `ctl` keeps `dev` and `gate`, adds `train --config`, `eval --run`, `nb`, `data-prep`; drops `up`. |
 | UI or API on top | A separate app. Never inside the training folder. |
 
 Remote training, spot instances, checkpoint resume, inference autoscaling and ML CI are out of scope here. Until a dedicated ML skill exists, decide them per project and record the decisions in `AGENTS.md`.

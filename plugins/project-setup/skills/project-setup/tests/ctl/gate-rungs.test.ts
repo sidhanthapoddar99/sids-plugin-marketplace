@@ -20,7 +20,8 @@ ${body}
 key=${name}-$1; [[ $1 == run ]] && key=${name}-$2
 [[ " \${FAIL:-} " != *" $key "* ]] || { echo "${name} $* failed" >&2; exit 1; }
 `, { mode: 0o755 });
-  const reportFilter = '[[ -z $EXPECT_FILTER || missing == "$EXPECT_FILTER" ]] || exit 1\n'
+  // The filter is the last argument each runner gets; a stand-in given anything else fails.
+  const reportFilter = '[[ -z ${EXPECT_FILTER:-} || ${!#} == "$EXPECT_FILTER" ]] || exit 1\n'
     + 'if [[ -n $FILTER_RESULT ]]; then printf "%s\\n" "$FILTER_RESULT"; fi';
   for (const name of ['uv', 'cargo', 'bun', 'go', 'golangci-lint']) tool(name, reportFilter);
   tool('gofmt', '[[ -z ${UNFORMATTED:-} ]] || printf "%s\\n" $UNFORMATTED');
