@@ -211,6 +211,16 @@ test('a red gate leaves main where it was, and a conflict stops before any versi
   expect(git(slot(), 'status', '--porcelain')).toBe('');
 });
 
+test('a gate that exits 3 could not run all of its checks: nothing lands, and the message says so', () => {
+  put(join(slot(), 'apps/web/src/feature.ts'), 'export {};\n'); commitAll(slot(), 'feature');
+  const main = git(root, 'rev-parse', 'main');
+  const run = ctl(['merge', 'work'], { FIXTURE_GATE_EXIT: '3' });
+  expect(run.code).not.toBe(0);
+  expect(run.err).toContain('the gate could not run all of its checks (named above), so nothing lands');
+  expect(run.err).not.toContain('the gate is red');
+  expect(git(root, 'rev-parse', 'main')).toBe(main);
+});
+
 test('refuses uncommitted work, a branch with no worktree and the default branch; --dry-run changes nothing', () => {
   put(join(slot(), 'apps/web/src/page.ts'), 'edited\n');
   expect(ctl(['merge', 'work']).err).toContain('uncommitted changes; commit them on work first');

@@ -51,6 +51,7 @@ Follow `references/03_test-speed-and-resources.md` § What a gate run checks, th
 ## When a gate is red, slow or stuck
 
 - Red: the failing rung names the file and the line. Fix it and run the gate again. Rungs that already passed on the same tree print `already green on this tree` and run nothing.
+- Could not run, exit 3: a rung could not run all of its checks, and the output names what is missing, such as a checkout `.env` does not name. The other rungs ran. The run is not green and keeps no receipt, and `ctl merge` lands nothing on it. Give it what it names and run the gate again. Never report it as green.
 - Partial: the closing line names every rung and target the run skipped. Report a partial run as partial, because a reader takes an unqualified green as a full run.
 - Waiting: another run holds the gate lock, one per user, and the message names its command and checkout (`references/03_test-speed-and-resources.md` § One run at a time, under a memory lid).
 - Killed with exit 137: the run reached its memory lid. Raise `TEST_MEMORY`, or lower `TEST_BUILD_JOBS` or `TEST_DB_WORKERS`, as the message says.

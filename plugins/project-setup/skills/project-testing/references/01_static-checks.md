@@ -53,7 +53,7 @@ Rungs outside the ladder (`fuzz`, `perf`, `clones`) run by name, at a stage clos
 
 Every rung, and every check inside one, keeps four promises:
 
-1. **Exit 0 only when the rule was proved.** A check that cannot find its target dies by name. Green never means "nothing ran".
+1. **Exit 0 only when the rule was proved.** A check that cannot find its target dies by name. Green never means "nothing ran". A check that could not run, such as a suite whose outside checkout `.env` does not name, exits 3 and names what is missing. Exit 3 is never a pass. The ladder runs its other rungs, because they still say something, keeps no receipt, and ends with exit 3 and `gate NOT green`. `ctl merge` lands nothing on it. Any other code that is not 0 is a failure, and the ladder stops there.
 2. **Name the file and the line** when it fails.
 3. **One implementation.** The ladder and standalone runs share the unit and browser suite workers, so changing a suite changes both.
 4. **A check is a lint rule when it can be.** A rule a linter can express is a linter config, not a script and not a test. A shell file exists only for what no linter can do: read the env contract, validate compose, drive a build.
@@ -88,7 +88,7 @@ Repo-level rules, the env contract and the compose shape, stay in `ctl check`. T
 
 ## Rules
 
-- Green means a `ctl gate` run passed that covered the whole change: a plain `ctl gate` while all of the work is uncommitted, and `ctl gate --delta <base>` once any of it is committed, where `<base>` is the commit the work started from. Nothing else is green, because a plain run on committed work checks only what is still uncommitted. Which rungs the ladder holds is written twice, in the `Gate ladder` row of `AGENTS.md` and in `RUNGS` in `scripts/gate/all.sh`, and `ctl check` fails when the two differ. `all.sh` refuses a `RUNGS` without the four floor rungs. A run on a tree that already passed is green without running again (`03_test-speed-and-resources.md` § One run per tree).
+- Green means a `ctl gate` run passed that covered the whole change: a plain `ctl gate` while all of the work is uncommitted, and `ctl gate --delta <base>` once any of it is committed, where `<base>` is the commit the work started from. Nothing else is green, because a plain run on committed work checks only what is still uncommitted. A run that ends with exit 3 and `gate NOT green` is not green either, even when no rung failed, because a check that could not run proved nothing. Which rungs the ladder holds is written twice, in the `Gate ladder` row of `AGENTS.md` and in `RUNGS` in `scripts/gate/all.sh`, and `ctl check` fails when the two differ. `all.sh` refuses a `RUNGS` without the four floor rungs. A run on a tree that already passed is green without running again (`03_test-speed-and-resources.md` § One run per tree).
 - A `test` rung with no test file passes and says so on its own line, "no test file yet", and the closing line says how many suites ran. The suite is found by the names `02_dynamic-tests.md` mandates; a suite under other names is skipped with the same warning, so the names are the rule.
 - Adding a rung beyond the four is the user's decision. Recommend it with the reason; do not add it unasked, and do not add it during a bootstrap.
 - The audit tools (`gitleaks`, `cargo-audit`, `govulncheck`) join `.mise.toml` when the `audit` rung joins, not before.

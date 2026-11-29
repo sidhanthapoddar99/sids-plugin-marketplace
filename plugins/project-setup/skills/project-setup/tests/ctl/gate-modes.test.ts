@@ -314,9 +314,26 @@ test('an --all run covers a changed run of the same tree, and a red run records 
   expect(f.again(['gate']).out).toContain('already green on this tree');
   const wholeGate = () => readdirSync(join(f.root, '.git/ctl-gate-green')).filter(name => !name.includes('rung-'));
   f.put('apps/example-api-python/app/main.py', 'red\n');
-  f.put('scripts/gate/check.sh', 'exit 3\n', true);
+  f.put('scripts/gate/check.sh', 'exit 1\n', true);
   expect(f.ctl(['gate']).code).not.toBe(0);
   expect(wholeGate()).toEqual([]);
+});
+
+test('a rung that exits 3 could not run: the ladder goes on, ends NOT green with exit 3, and keeps no receipt for it', () => {
+  f.put('scripts/test/test.sh', f.read('scripts/test/test.sh') + 'echo "could not run: parity" >&2; exit 3\n', true);
+  const run = f.ctl(['gate', '--all']);
+  expect(run.code, run.all).toBe(3);
+  expect(rungArgs().map(entry => entry.split(' ')[0])).toEqual(['lint', 'typecheck', 'test', 'check']);
+  expect(run.err).toContain('gate test could NOT RUN all of its checks (exit 3');
+  expect(run.err).toContain('gate NOT green — could not run all of: test');
+  expect(run.out).not.toContain('gate --all green');
+  const receipts = readdirSync(join(f.root, '.git/ctl-gate-green'));
+  expect(receipts.filter(name => !name.includes('rung-'))).toEqual([]);
+  expect(receipts.filter(name => name.includes('rung-test-'))).toEqual([]);
+  f.clearRungs();
+  const again = f.again(['gate', '--all']);
+  expect(again.code, again.all).toBe(3);
+  expect(rungArgs().map(entry => entry.split(' ')[0])).toEqual(['test']);
 });
 
 test('an ordinary green run does not cover a merge run, and a merge run covers an ordinary one', () => {
@@ -360,7 +377,7 @@ test('a same-size edit in the second of the last commit is part of the tree the 
 
 test('a run that went red at one rung reruns from that rung while the tree is unchanged', () => {
   f.put('apps/example-api-python/app/main.py', 'changed\n');
-  f.put('scripts/gate/check.sh', 'exit 3\n', true);
+  f.put('scripts/gate/check.sh', 'exit 1\n', true);
   expect(f.ctl(['gate']).code).not.toBe(0);
   f.clearRungs();
   const again = f.again(['gate']);

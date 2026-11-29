@@ -35,6 +35,9 @@ An app marked db workers runs pytest on TEST_DB_WORKERS workers, whole files to 
 crashed worker fails the run. Above 1, each worker gets a PostgreSQL server of its own, and
 TEST_DATABASE_URLS lists them in worker order. TEST_DB_WORKERS=1 runs the suite serially on one.
 
+An app marked worker runs its own scripts/test/<name>.sh instead of the ecosystem's runner. Its
+exit 3 means it could not run: the run names it, never counts it as a pass, and exits 3.
+
 Options
   --changed [ref] select suites reached by uncommitted changes, or by changes since ref
   --dry-run       with --changed, list the selected targets
@@ -75,6 +78,7 @@ while (( $# )); do
 done
 if [[ -n $name_filter ]]; then
   [[ ${#names[@]} == 1 && ${names[0]} != all && $changed == 0 ]] || die "a test name filter needs one named app"
+  ! gate_target_marked "${names[0]}" worker || die "${names[0]} is marked worker: scripts/test/${names[0]}.sh runs its own suite and takes no test name filter"
 fi
 (( ! dry || changed )) || die "--dry-run needs --changed"
 if (( changed )); then
@@ -97,10 +101,13 @@ if (( changed )); then
   say "test targets: ${selected_names[*]:-none}"
   if (( dry || ${#GATE_SELECTED[@]} == 0 )); then exit 0; fi
 fi
-# A row marked `workers` is a pytest suite that reads PostgreSQL; say so before anything starts.
+# A row marked `workers` is a pytest suite that reads PostgreSQL; say so before anything starts. A row
+# marked `worker` needs its own scripts/test/<name>.sh; a missing one stops the run before any suite.
 worker_rows=0
 for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
   read -r name dir ecosystem <<< "$row"
+  ! gate_target_marked "$name" worker || [[ -f $CTL_ROOT/scripts/test/$name.sh ]] \
+    || die "scripts/gate/_targets.sh marks $name with worker, but scripts/test/$name.sh is missing"
   gate_target_marked "$name" workers || continue
   [[ $ecosystem == python ]] || die "scripts/gate/_targets.sh marks $name with workers; ctl gate test runs workers for pytest suites only (pytest-xdist)"
   gate_target_needs_db "$name" || die "scripts/gate/_targets.sh marks $name with workers but not db; workers are database test workers, so mark it db too"
@@ -186,15 +193,29 @@ run_suite() {
   run_filtered_suite "$evidence" "$@"
 }
 
-rc=0 ran=0 empty=()
+rc=0 ran=0 empty=() not_run=()
 # An app with no test file yet is named, not failed: pytest exits 5 and vitest exits 1 on an empty
 # suite, which would turn the floor red on day one. The suite is found by its file names
 # (test_*.py, *_test.py, *.test.*, *.spec.*); a suite under other names is skipped with the same
 # warning, so keep the names. cargo test and go test pass an empty suite on their own.
 has_tests() { [[ -n $name_filter || -n $(find "$1" -path '*/node_modules' -prune -o -path '*/e2e' -prune -o -path '*/.venv' -prune -o \( -name 'test_*.py' -o -name '*_test.py' -o -name '*.test.*' -o -name '*.spec.*' \) -print -quit 2>/dev/null) ]]; }
 no_tests_yet() { warn "$1: no test file yet — nothing ran here"; empty+=("$1"); }
+# run_worker <name> <dir> — a row marked `worker` runs scripts/test/<name>.sh, the one implementation
+# the project's own verb for that suite runs too. Exit 0 passed. Exit 3 could not run, such as when an
+# outside checkout it needs is not set: named, and never counted as a pass. Any other code failed.
+run_worker() {
+  local code=0
+  step "$2 (scripts/test/$1.sh)"
+  bash "$CTL_ROOT/scripts/test/$1.sh" || code=$?
+  case $code in
+    0) ran=$(( ran + 1 )) ;;
+    3) not_run+=("$1") ;;
+    *) rc=1 ;;
+  esac
+}
 for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
   read -r name dir ecosystem <<< "$row"
+  if gate_target_marked "$name" worker; then run_worker "$name" "$dir"; continue; fi
   case "$ecosystem" in
     python) step "$dir (pytest)";      has_tests "$dir" || { no_tests_yet "$dir"; continue; }; need_database "$name"
             set_pytest_args "$name"
@@ -211,7 +232,10 @@ for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
 done
 # The closing line says what ran. "tests passed" is printed only when a suite executed; an empty
 # run says so in its own words, because a green line over nothing is how a gate stops being read.
-if (( rc != 0 )); then err "tests failed"
+# A suite that could not run makes the whole run exit 3, so no caller can read it as a pass.
+if (( rc != 0 )); then err "tests failed"; (( ${#not_run[@]} )) && err "could not run either: ${not_run[*]} (named above)"
+elif (( ${#not_run[@]} )); then
+  err "could not run: ${not_run[*]} — nothing was proved there (named above); $ran other suite(s) passed"; rc=3
 elif (( ran == 0 )); then warn "no suite ran — nothing proved; the rung passes until the first test lands"
 else ok "tests passed — $ran suite(s) ran"; (( ${#empty[@]} )) && warn "no test file yet in: ${empty[*]}"; fi
 exit $rc

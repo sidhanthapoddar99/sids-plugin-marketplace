@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.0
+
+- **Exit 3 means "could not run", and it is never green.** A check that could not run, such as a suite whose outside checkout `.env` does not name, read as red before: the ladder stopped there and named no missing input. The template's gate, test and merge scripts now treat it as its own outcome, carried over from a product made from the template. See [the rung contract](skills/project-testing/references/01_static-checks.md#the-rung-contract).
+  - **`worker` rows in `scripts/gate/_targets.sh`.** A row marked `worker` runs its project worker, `scripts/test/<name>.sh`, instead of the ecosystem's runner. Exit 0 passed, 3 could not run, any other code failed. `ctl gate test` names each suite that could not run and exits 3. A `worker` row takes no test name filter, and a missing script stops the run before any suite.
+  - **`ctl gate` runs the rest of the ladder after a rung exits 3**, keeps no receipt for that rung or the run, and ends with exit 3 and `gate NOT green`.
+  - **`ctl merge` lands nothing when the gate exits 3**, and says the gate could not run all of its checks, not that it is red.
+  - `project-testing` (`01`, `02`, `03`, `SKILL.md`), `08_ctl.md`, `15_releases.md` and the template's `AGENTS.md` say so. The gate tests that used exit 3 for a red rung now use exit 1.
+
 ## 0.31.0
 
 - **Run tests through `ctl gate test`**. With no app, it runs every suite and holds the ladder lock. Name one or more apps for a focused run, or use `ctl gate test --changed [ref]` to use the ladder's reach rules. Add `--dry-run` to see the targets first.

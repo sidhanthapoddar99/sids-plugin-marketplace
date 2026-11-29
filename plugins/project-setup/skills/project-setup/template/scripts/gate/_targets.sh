@@ -14,7 +14,12 @@
 # (scripts/test/_test-database.sh). The word `workers` beside `db` marks a pytest suite that runs on
 # TEST_DB_WORKERS pytest-xdist workers, whole files to a worker: above 1, ctl gate test starts one
 # PostgreSQL server per worker and passes their URLs in TEST_DATABASE_URLS, and the suite's own
-# fixture gives worker gw<n> a database on server n. A row without `workers` runs serially.
+# fixture gives worker gw<n> a database on server n. A row without `workers` runs serially. The word
+# `worker`, singular, marks an app whose suite is a project worker, scripts/test/<name>.sh, the one
+# implementation the project's own verb for that suite runs too; ctl gate test runs that script
+# instead of the ecosystem's runner. It exits 0 when it passed, 3 when it could not run, such as when
+# an outside checkout it needs is not set, which is named and never a pass, and any other code when
+# it failed.
 # Mark Bun rows that use Vitest with `vitest` so a name filter uses the suite's own runner.
 GATE_TARGETS=(
   # name     folder                              ecosystem  rungs

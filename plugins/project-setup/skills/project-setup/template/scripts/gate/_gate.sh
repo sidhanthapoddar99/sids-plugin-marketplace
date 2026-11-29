@@ -2,7 +2,9 @@
 # scripts/gate/_gate.sh — shared foundation for the `ctl gate` family. SOURCE this after _lib.sh.
 #
 # THE RUNG CONTRACT. Every rung keeps four promises:
-#   1. exit 0 only when the rule was proved — a rung that cannot find its target dies by name
+#   1. exit 0 only when the rule was proved — a rung that cannot find its target dies by name, and
+#      a rung that could not run one of its checks, such as a suite whose outside checkout is not
+#      set, names it and exits 3, which is never green (all.sh, release/merge.sh)
 #   2. name the file and the line when it fails
 #   3. one implementation — both the ladder and direct runs reuse the same check
 #   4. a check is a test when it can be — shell exists only for what no test runner can do

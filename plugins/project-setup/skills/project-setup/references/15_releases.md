@@ -26,7 +26,7 @@ The one way work reaches the default branch. In the worktree that holds `<branch
 
 1. merges the default branch into `<branch>` when the branch does not already contain it. A conflict stops the run with nothing half merged;
 2. runs the version step, `scripts/release/versions.sh`, and commits what it sets as `Release: <versions>`;
-3. runs one gate, `ctl gate --delta <default branch>`, on the merged tree, with `CTL_MERGE=1` in its environment;
+3. runs one gate, `ctl gate --delta <default branch>`, on the merged tree, with `CTL_MERGE=1` in its environment. A red gate stops the run. A gate that exits 3 stops it too, because a check could not run and proved nothing; the message says what the gate is missing. Either way nothing lands;
 4. fast-forwards the main tree's default branch to `<branch>`, and creates the tag of each part whose version is a git tag. Every other part's tag is made by its release workflow after it publishes (`project-release/references/01_releases.md`).
 
 It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` prints the plan and the versions it would set.

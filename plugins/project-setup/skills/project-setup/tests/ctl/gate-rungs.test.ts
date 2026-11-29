@@ -258,3 +258,58 @@ test('the retired verb exits one and prints a shell-quoted replacement on stderr
   expect(toolCalls()).toEqual([]);
   expect(existsSync(f.lock)).toBe(false);
 });
+
+// workerRow <exit> — add a row marked `worker`, whose suite is the project worker scripts/test/parity.sh,
+// which records that it ran and exits with <exit>.
+function workerRow(exit: number) {
+  f.put('scripts/gate/_targets.sh', f.read('scripts/gate/_targets.sh').replace(/^ {2}"parity .*\n/m, '').replace('GATE_TARGETS=(\n',
+    'GATE_TARGETS=(\n  "parity    tools/parity                        rust       test worker"\n'));
+  f.put('tools/parity/Cargo.toml', '');
+  f.put('scripts/test/parity.sh', `printf 'parity|worker\\n' >> '${calls}'\n[[ ${exit} != 3 ]] || echo 'skipped: no checkout named' >&2\nexit ${exit}\n`, true);
+}
+
+test('a row marked worker runs its own scripts/test/<name>.sh; exit 3 could not run, so ctl gate test exits 3', () => {
+  workerRow(3);
+  for (const args of [['gate', 'test'], ['gate', 'test', '-q']]) {
+    const run = f.ctl(args);
+    expect(run.code, run.all).toBe(3);
+    expect(toolCalls()).toContain('parity|worker');
+    expect(toolCalls().some(entry => entry.startsWith('cargo|tools/parity'))).toBe(false);
+    // A quiet run prints its captured output on stdout, so read both streams.
+    expect(run.all).toContain('skipped: no checkout named');
+    expect(run.all).toContain('could not run: parity — nothing was proved there (named above); 4 other suite(s) passed');
+    expect(run.all).not.toContain('tests passed');
+    expect(run.all).not.toContain('green');
+  }
+});
+
+test('a worker row that exits 0 counts as a suite that ran, and any other code fails the run', () => {
+  workerRow(0);
+  let run = f.ctl(['gate', 'test', 'parity']);
+  expect(run.code, run.all).toBe(0);
+  expect(run.out).toContain('tests passed — 1 suite(s) ran');
+  workerRow(1);
+  run = f.ctl(['gate', 'test', 'parity']);
+  expect(run.code, run.all).toBe(1);
+  expect(run.err).toContain('tests failed');
+});
+
+test('a worker row takes no name filter, and a worker row with no script stops the run before any suite', () => {
+  workerRow(0);
+  let run = f.ctl(['gate', 'test', 'parity', '--', 'login']);
+  expect(run.code, run.all).toBe(1);
+  expect(run.err).toContain('parity is marked worker: scripts/test/parity.sh runs its own suite and takes no test name filter');
+  f.bash('rm scripts/test/parity.sh');
+  run = f.ctl(['gate', 'test']);
+  expect(run.code, run.all).toBe(1);
+  expect(run.err).toContain('scripts/gate/_targets.sh marks parity with worker, but scripts/test/parity.sh is missing');
+  expect(toolCalls()).toEqual([]);
+});
+
+test('a failed suite beside one that could not run fails the run and names both', () => {
+  workerRow(3);
+  const run = f.ctl(['gate', 'test'], { FAIL: 'cargo-test' });
+  expect(run.code, run.all).toBe(1);
+  expect(run.err).toContain('tests failed');
+  expect(run.err).toContain('could not run either: parity (named above)');
+});
