@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # gate/perf.sh — `ctl gate perf`. BY NAME: performance and reliability — benchmarks and load.
 # Each app keeps them in tests/perf/ (pytest-benchmark, k6 scripts) or benches/ (cargo bench,
-# criterion). `go test -race` is NOT here: it runs inside `ctl test` every time, because a race is
+# criterion). `go test -race` is NOT here: it runs inside `ctl gate test` every time, because a race is
 # cheapest to find there. A run with 0 targets dies by name.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"

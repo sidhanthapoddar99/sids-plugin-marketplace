@@ -196,7 +196,7 @@ test('by default the build verbs refuse in the main tree, and run in a worktree;
   const workers = ['dev/dev.sh', 'dev/db.sh', 'dev/dev-stop.sh', 'test/test.sh', 'gate/all.sh', 'container/build.sh', 'test/build.sh', 'config/setup.sh'];
   for (const dir of [f.root, W('slot-1')]) for (const worker of workers) writeFileSync(join(dir, 'scripts', worker), stub);
   expect(mainEnv()).toContain('\nWORKTREE_ONLY=1\n');   // the template ships the guard on
-  for (const args of [['dev'], ['test', 'api'], ['gate'], ['build'], ['build', 'save']]) {
+  for (const args of [['dev'], ['gate', 'test', 'api'], ['gate', 'test', 'api', '--', '--help'], ['gate'], ['build'], ['build', 'save']]) {
     const run = f.ctl(args);
     expect(run.code, args.join(' ')).toBe(1);
     expect(run.err).toContain(`ctl ${args[0]} writes build outputs into this checkout, and WORKTREE_ONLY=1 keeps the main tree`);
@@ -204,7 +204,7 @@ test('by default the build verbs refuse in the main tree, and run in a worktree;
   }
   // Help anywhere, a frozen build's start and clean, the data core alone, stopping the dev apps,
   // setup and ctl worktree pass.
-  for (const args of [['gate', '--help'], ['test', 'api', '-h'], ['build', 'start'], ['build', 'clean'], ['dev', 'db'], ['dev', 'stop'], ['setup'], ['worktree', 'list']]) {
+  for (const args of [['gate', '--help'], ['gate', 'test', 'api', '-h'], ['build', 'start'], ['build', 'clean'], ['dev', 'db'], ['dev', 'stop'], ['setup'], ['worktree', 'list']]) {
     const run = f.ctl(args);
     expect(run.code, `${args.join(' ')}: ${run.all}`).toBe(0);
   }

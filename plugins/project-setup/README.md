@@ -21,7 +21,7 @@ The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one 
 
 ## What the template gives you
 
-- `ctl`: one entrypoint, copied from the template and never rewritten. `ctl setup`, `ctl setup env`, `ctl check`, `ctl dev`, `ctl dev db`, `ctl dev stop`, `ctl stop`, `ctl clean rust`, `ctl up [--config c] +modifier`, `ctl up preset <name>`, `ctl db migrate`, `ctl test`, `ctl gate`, `ctl merge`, `ctl worktree create|list|remove|trim`. Run `template/ctl --help` for the list.
+- `ctl`: one entrypoint, copied from the template and never rewritten. `ctl setup`, `ctl setup env`, `ctl check`, `ctl dev`, `ctl dev db`, `ctl dev stop`, `ctl stop`, `ctl clean rust`, `ctl up [--config c] +modifier`, `ctl up preset <name>`, `ctl db migrate`, `ctl gate test`, `ctl gate`, `ctl merge`, `ctl worktree create|list|remove|trim`. Run `template/ctl --help` for the list.
 - `ctl gate`: the ladder. The floor is four rungs, `lint typecheck test check`, each seconds. Plain `ctl gate` checks what the uncommitted changes reach, `ctl gate --delta <base>` what changed since a branch, a commit or a date, and `ctl gate --all` everything. `dead`, `audit`, `build` and `e2e` are switched on by name when the project earns them. `ctl gate static` and `ctl gate dynamic` run each half. A green run records the git hash of the tree it checked, so a second run on the same tree prints `already green` and runs nothing; `--rerun` runs it again. A Markdown edit reaches only the `check` rung.
 - The TESTING section of `.env` sets the cores, compiler jobs and memory of every gate and test run, and one gate runs per user at a time.
 - `ctl worktree`: every git worktree lives at `.worktrees/<name>`, on a pool of warm slots that keep their builds, ports and data across branches.

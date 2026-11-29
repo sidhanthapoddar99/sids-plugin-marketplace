@@ -47,7 +47,7 @@ source '${root}/scripts/common/_lib.sh'; source '${root}/scripts/common/_test-se
 test_settings_init
 printf '%s args=[%s] cores=%s jobs=%s memory=%s dbworkers=%s\\n' ${name} "$*" "$(test_allowed_cores)" "\${CARGO_BUILD_JOBS-unset}" \\
   "\${TEST_MEMORY-unset}" "\${TEST_DB_WORKERS-unset}" >> '${log}'
-if [[ -n \${HOLD_FILE:-} && ${name} == lint ]]; then while [[ ! -f $HOLD_FILE ]]; do sleep 0.1; done; fi
+if [[ -n \${HOLD_FILE:-} && ${name} == \${HOLD_RUNG:-lint} ]]; then while [[ ! -f $HOLD_FILE ]]; do sleep 0.1; done; fi
 `;
     for (const name of ['lint', 'typecheck', 'check']) put(`scripts/gate/${name}.sh`, standIn(name), true);
     put('scripts/test/test.sh', standIn('test'), true);
@@ -62,7 +62,7 @@ if [[ -n \${HOLD_FILE:-} && ${name} == lint ]]; then while [[ ! -f $HOLD_FILE ]]
     PATH: `${base}/bin:${dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`, HOME: base, NO_COLOR: '1', LANG: 'C.UTF-8',
     TZ: 'Asia/Kolkata', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GATE_LOCK_FILE: lock, ...extra });
   const git = (args: string[], extra: Record<string, string> = {}, cwd = root) => {
-    const result = spawnSync('git', ['-c', 'user.name=ctl test', '-c', 'user.email=ctl-test@example.invalid', '-c', 'commit.gpgsign=false',
+    const result = spawnSync('git', ['-c', 'user.name=CTL Fixture', '-c', 'user.email=ctl-test@example.invalid', '-c', 'commit.gpgsign=false',
       '-c', 'core.hooksPath=/dev/null', '-c', 'init.defaultBranch=main', ...args], { cwd, env: environment(extra), encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
     return result.stdout;

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# test/e2e.sh — `ctl test e2e`. Bring up the whole stack with every port published, against a
+# test/e2e.sh — `ctl gate test e2e`. Bring up the whole stack with every port published, against a
 # THROWAWAY data dir and under its own compose project, run the browser suite in the first frontend
 # that has e2e/, tear it all down. Never touches data/ or the running dev data core.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 
-usage() { print_help "test e2e" "Browser suite against a throwaway stack (ctl up +expose, temp DATA_DIR, project <name>-e2e)." \
-  'test e2e [--keep] [-h]' \
+usage() { print_help "gate test e2e" "Browser suite against a throwaway stack (ctl up +expose, temp DATA_DIR, project <name>-e2e)." \
+  'gate test e2e [--keep] [-h]' \
 "Options
   --keep          leave the stack running afterwards (debugging a red run)
   -h, --help      show this help

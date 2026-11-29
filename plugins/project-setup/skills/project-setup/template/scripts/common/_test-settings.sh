@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# scripts/common/_test-settings.sh — the TESTING settings that `ctl gate`, its rungs and `ctl test`
-# share. SOURCE it after _lib.sh. One copy, so the gate and the test runner cannot drift.
+# scripts/common/_test-settings.sh — TESTING settings for the ladder and standalone rungs.
+# SOURCE it after _lib.sh. They share one copy so the settings stay in sync.
 #
 # THE SETTINGS, in the TESTING section of the root .env:
 #   TEST_CPUS        the cores a run may use, as `taskset -c` reads them (0-7, 0-3,8-11).
@@ -12,7 +12,7 @@
 #                    Empty: one per core the run may use, but no more than one per 2 GiB of the
 #                    memory budget, and at least one.
 #   TEST_DB_WORKERS  test workers of a suite marked `db workers` in scripts/gate/_targets.sh, 1 to
-#                    64. 1 runs the suite serially; above 1, ctl test gives each worker a PostgreSQL
+#                    64. 1 runs the suite serially; above 1, ctl gate test gives each worker a PostgreSQL
 #                    server of its own. Empty: 1 when TEST_DATABASE_URL names the caller's database,
 #                    else one per 2 cores the run may use, no more than one per GiB of the memory
 #                    budget, at most 8, and at least one.
@@ -47,8 +47,8 @@ TEST_DB_WORKER_MIB=1024 # the memory one db test worker may take when TEST_DB_WO
 TEST_DB_WORKERS_MAX=8   # the most db test workers an empty TEST_DB_WORKERS gives
 TEST_DB_WORKERS_LIMIT=64 # the most TEST_DB_WORKERS may name: each worker above 1 starts a server
 
-# test_settings_init [cpus] [build-jobs] [memory] — the start of `ctl test` and of a rung run by
-# name: load, check and apply the settings, and print what the run uses. Each argument is a flag's
+# test_settings_init [cpus] [build-jobs] [memory] — load, check, apply and print the settings
+# for a rung run by name. Each argument is a flag's
 # value, empty when the flag was not given. The gate runs these steps itself, around its lock.
 test_settings_init() {
   test_settings_load

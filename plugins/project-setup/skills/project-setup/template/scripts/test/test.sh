@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test/test.sh — `ctl test [target…]`. Each app's own suite from its own folder, under the TESTING
+# test/test.sh — `ctl gate test`. Each app's own suite from its own folder, under the TESTING
 # settings of .env. The apps are the rows of scripts/gate/_targets.sh. `e2e` is a separate target
 # (test/e2e.sh) and is NOT part of the default run — it opens a throwaway stack.
 set -euo pipefail
@@ -7,17 +7,25 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; 
 source "$CTL_ROOT/scripts/gate/_targets.sh"
 source "$CTL_ROOT/scripts/common/_test-settings.sh"
 
-usage() { print_help "test" "Run test suites across the apps." \
-  "test [$(gate_target_names test)]… | test e2e [--keep] [-h]" \
-"Targets  (none: every suite below whose folder exists, not e2e)
+usage() { print_help "gate test" "Run the app test suites." \
+'gate test [app…] [-q]
+  ctl gate test <app> [-q] -- <filter>
+  ctl gate test --changed [ref] [--dry-run] [-q]
+  ctl gate test e2e [--keep]
+  ctl gate test -h' \
+"Targets  (no app or `all`: every suite below whose folder exists)
 $(gate_target_help test)
   e2e           the browser suite against a throwaway stack (test/e2e.sh)
 
-What runs, per ecosystem
-  python          uv run pytest   (database: the migration round-trip)
-  rust            cargo test
-  bun             bun run test
-  go              go test -race ./...
+Tests by ecosystem and their name filters
+  python          uv run pytest, with -k
+  rust            cargo test, with a test name substring
+  bun             bun run test; filters use bun test --test-name-pattern
+  vitest          Bun rows marked vitest use the app's test script with --testNamePattern
+  go              go test -race ./..., with -run
+
+Give one app and one quoted filter after --. A filtered run must show a passing test to succeed.
+With no app, the command takes the ladder lock. Named and changed runs can run alongside the ladder.
 
 An app marked db in scripts/gate/_targets.sh runs against this run's own PostgreSQL, a throwaway
 container migrated once; each such suite gets its own copy of the migrated database. Set
@@ -28,25 +36,73 @@ crashed worker fails the run. Above 1, each worker gets a PostgreSQL server of i
 TEST_DATABASE_URLS lists them in worker order. TEST_DB_WORKERS=1 runs the suite serially on one.
 
 Options
+  --changed [ref] select suites reached by uncommitted changes, or by changes since ref
+  --dry-run       with --changed, list the selected targets
+  -q, --quiet     show counts on success and full output on failure
   -h, --help      show this help
 
 The TESTING section of .env sets the cores, the compiler jobs, the memory budget and the db test
 workers; a value in the shell wins over .env. ctl gate --help lists the first three."; }
 
 is_help "${1:-}" && { usage; exit 0; }
-if [[ ${1:-} == e2e ]]; then shift; test_settings_init; exec bash "$CTL_ROOT/scripts/test/e2e.sh" "$@"; fi
-names=()
-while (( $# )); do case "$1" in
-  -*) die "unknown flag $1 (see ctl test -h)" ;;
-  *)  names+=("$1") ;;
-esac; shift; done
-gate_target_select test ${names[@]+"${names[@]}"}
+if [[ ${1:-} == e2e ]]; then
+  shift
+  if (( $# == 1 )) && is_help "$1"; then exec bash "$CTL_ROOT/scripts/test/e2e.sh" "$@"; fi
+  (( $# == 0 )) || [[ $# == 1 && $1 == --keep ]] || die "use ctl gate test e2e [--keep]; a test name filter needs one named app"
+  test_settings_init
+  exec bash "$CTL_ROOT/scripts/test/e2e.sh" "$@"
+fi
+
+names=() changed=0 ref="" dry=0 name_filter=""
+while (( $# )); do
+  case "$1" in
+    --changed)
+      (( ! changed )) || die "give --changed once"
+      changed=1
+      if (( $# > 1 )) && [[ $2 != -* ]]; then
+        [[ -n $2 ]] || die "--changed needs a nonempty ref when one is given"
+        ref=$2; shift
+      fi ;;
+    --dry-run) dry=1 ;;
+    -h|--help) usage; exit 0 ;;
+    --)
+      [[ $# == 2 && -n $2 ]] || die "give one nonempty test name filter after --"
+      name_filter=$2; break ;;
+    -*) die "unknown flag $1 (see ctl gate test -h)" ;;
+    *) names+=("$1") ;;
+  esac
+  shift
+done
+if [[ -n $name_filter ]]; then
+  [[ ${#names[@]} == 1 && ${names[0]} != all && $changed == 0 ]] || die "a test name filter needs one named app"
+fi
+(( ! dry || changed )) || die "--dry-run needs --changed"
+if (( changed )); then
+  (( ${#names[@]} == 0 )) || die "--changed selects the test targets; give no app names"
+  source "$CTL_ROOT/scripts/gate/_changed.sh"
+  list_paths=""; (( ! dry )) || list_paths=all
+  gate_changed_select "$ref" "$list_paths" --changed
+  if (( ! CHANGED_FULL )); then
+    read -r -a names <<< "$(gate_changed_targets test)"
+    if (( ${#names[@]} == 0 )); then
+      say "test targets: none"
+      exit 0
+    fi
+  fi
+fi
+gate_target_select test "${names[@]}"
+if (( changed )); then
+  selected_names=()
+  for row in "${GATE_SELECTED[@]}"; do selected_names+=("${row%% *}"); done
+  say "test targets: ${selected_names[*]:-none}"
+  if (( dry || ${#GATE_SELECTED[@]} == 0 )); then exit 0; fi
+fi
 # A row marked `workers` is a pytest suite that reads PostgreSQL; say so before anything starts.
 worker_rows=0
 for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
   read -r name dir ecosystem <<< "$row"
   gate_target_marked "$name" workers || continue
-  [[ $ecosystem == python ]] || die "scripts/gate/_targets.sh marks $name with workers; ctl test runs workers for pytest suites only (pytest-xdist)"
+  [[ $ecosystem == python ]] || die "scripts/gate/_targets.sh marks $name with workers; ctl gate test runs workers for pytest suites only (pytest-xdist)"
   gate_target_needs_db "$name" || die "scripts/gate/_targets.sh marks $name with workers but not db; workers are database test workers, so mark it db too"
   worker_rows=$(( worker_rows + 1 ))
 done
@@ -63,7 +119,7 @@ suite_workers() {
 # _targets.sh gets its own copy of the run's throwaway database (test/_test-database.sh), which starts
 # with the first such suite and goes when the run ends. With a `workers` suite selected and more than
 # one worker, the run starts one server per worker, and that suite gets its copy on each. A caller's
-# TEST_DATABASE_URL is used as it is. A project whose DATA_SVCS has no postgres, as in a ctl test
+# TEST_DATABASE_URL is used as it is. A project whose DATA_SVCS has no postgres, as in a CTL
 # fixture, starts none.
 suite_env=()
 need_database() {
@@ -89,26 +145,67 @@ set_pytest_args() {
 # with_suite_env <command…> — run the command with suite_env exported. Call it inside the suite's
 # subshell, so the next suite starts without them.
 with_suite_env() { local setting; for setting in ${suite_env[@]+"${suite_env[@]}"}; do export "$setting"; done; "$@"; }
+
+# Check the runner's own output because several runners exit zero for an empty match.
+run_filtered_suite() (
+  local evidence="$1" output result=0; shift
+  output=$(mktemp) || die "could not capture the filtered test result"
+  trap 'rm -f -- "$output"' EXIT
+  NO_COLOR=1 FORCE_COLOR=0 with_suite_env "$@" >"$output" 2>&1 || result=$?
+  cat -- "$output" || return 1
+  if ! grep -Eq "$evidence" "$output"; then
+    err "test name filter matched no passing test or the runner did not report one"
+    return 1
+  fi
+  return "$result"
+)
+
+run_suite() {
+  local ecosystem="$1" target="$2" evidence; shift 2
+  if [[ -z $name_filter ]]; then with_suite_env "$@"; return; fi
+  case "$ecosystem" in
+    python)
+      set -- "$@" --color=no "-k=$name_filter"
+      evidence='^=*[[:blank:]]*[1-9][0-9]* passed([[:blank:],]|$)' ;;
+    rust)
+      if [[ $name_filter == -* ]]; then set -- "$@" -- -- "$name_filter"
+      else set -- "$@" "$name_filter"; fi
+      evidence='^test result: ok\. [1-9][0-9]* passed;' ;;
+    bun)
+      if gate_target_marked "$target" vitest; then
+        set -- "$@" "--testNamePattern=$name_filter"
+        evidence='^[[:blank:]]*Tests[[:blank:]]+[1-9][0-9]* passed'
+      else
+        set -- bun test "--test-name-pattern=$name_filter"
+        evidence='^[[:blank:]]*[1-9][0-9]* pass[[:blank:]]*$'
+      fi ;;
+    go)
+      set -- "$@" -count=1 -v -run "$name_filter"
+      evidence='^--- PASS: (Test|Example|Fuzz)' ;;
+  esac
+  run_filtered_suite "$evidence" "$@"
+}
+
 rc=0 ran=0 empty=()
 # An app with no test file yet is named, not failed: pytest exits 5 and vitest exits 1 on an empty
 # suite, which would turn the floor red on day one. The suite is found by its file names
 # (test_*.py, *_test.py, *.test.*, *.spec.*); a suite under other names is skipped with the same
 # warning, so keep the names. cargo test and go test pass an empty suite on their own.
-has_tests() { [[ -n $(find "$1" -path '*/node_modules' -prune -o -path '*/e2e' -prune -o -path '*/.venv' -prune -o \( -name 'test_*.py' -o -name '*_test.py' -o -name '*.test.*' -o -name '*.spec.*' \) -print -quit 2>/dev/null) ]]; }
+has_tests() { [[ -n $name_filter || -n $(find "$1" -path '*/node_modules' -prune -o -path '*/e2e' -prune -o -path '*/.venv' -prune -o \( -name 'test_*.py' -o -name '*_test.py' -o -name '*.test.*' -o -name '*.spec.*' \) -print -quit 2>/dev/null) ]]; }
 no_tests_yet() { warn "$1: no test file yet — nothing ran here"; empty+=("$1"); }
 for row in ${GATE_SELECTED[@]+"${GATE_SELECTED[@]}"}; do
   read -r name dir ecosystem <<< "$row"
   case "$ecosystem" in
     python) step "$dir (pytest)";      has_tests "$dir" || { no_tests_yet "$dir"; continue; }; need_database "$name"
             set_pytest_args "$name"
-            ( require_tools uv && cd "$dir" && with_suite_env uv run pytest ${pytest_args[@]+"${pytest_args[@]}"} ) || rc=1 ;;
-    rust)   step "$dir (cargo test)";  need_database "$name"; ( require_tools cargo && cd "$dir" && with_suite_env cargo test ) || rc=1 ;;
+            ( require_tools uv && cd "$dir" && run_suite "$ecosystem" "$name" uv run pytest "${pytest_args[@]}" ) || rc=1 ;;
+    rust)   step "$dir (cargo test)";  need_database "$name"; ( require_tools cargo && cd "$dir" && run_suite "$ecosystem" "$name" cargo test ) || rc=1 ;;
     bun)    step "$dir (bun run test)"; has_tests "$dir" || { no_tests_yet "$dir"; continue; }; need_database "$name"
-            ( require_tools bun && cd "$dir" && with_suite_env bun run test ) || rc=1 ;;
+            ( require_tools bun && cd "$dir" && run_suite "$ecosystem" "$name" bun run test ) || rc=1 ;;
     # -race always: a data race is cheapest to find here. It needs cgo, so a machine without a
     # C compiler fails by name instead of skipping the race detector quietly.
-    go)     step "$dir (go test -race)"; need_database "$name"; ( require_tools go && cd "$dir" && with_suite_env go test -race ./... ) || rc=1 ;;
-    *)      die "scripts/gate/_targets.sh gives $name the ecosystem '$ecosystem'; ctl test knows python, rust, bun and go" ;;
+    go)     step "$dir (go test -race)"; need_database "$name"; ( require_tools go && cd "$dir" && run_suite "$ecosystem" "$name" go test -race ./... ) || rc=1 ;;
+    *)      die "scripts/gate/_targets.sh gives $name the ecosystem '$ecosystem'; ctl gate test knows python, rust, bun and go" ;;
   esac
   ran=$(( ran + 1 ))
 done

@@ -374,7 +374,7 @@ if (( have_env )); then
   else fail "an env file holds a reference ctl cannot resolve — ctl up and ctl dev would hand it on as text"; fi
   step "Rust settings (the RUST section holds values Cargo accepts)"
   if rust_env_apply; then pass "CTL_RUST_DEBUG is ${CTL_RUST_DEBUG:-empty, so Cargo.toml decides}"
-  else fail "ctl dev, ctl test and ctl gate would stop on CTL_RUST_DEBUG (named above)"; fi
+  else fail "ctl dev and ctl gate would stop on CTL_RUST_DEBUG (named above)"; fi
   step "image tag (TAG is dev, auto, none, a commit or a version)"
   if image_tag_resolve; then pass "TAG gives the image tag $(image_tag_label)"
   else fail "every ctl verb would stop on TAG (named above)"; fi

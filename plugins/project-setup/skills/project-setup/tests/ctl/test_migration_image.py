@@ -1,6 +1,6 @@
 """The migration image itself: the published SQLx image, pulled for real and run against a real PostgreSQL.
 
-Every other ctl test runs a recording docker. This one proves what those stand-ins assume about sqlx-cli:
+Every other CTL regression test runs a recording docker. This one proves what those stand-ins assume about sqlx-cli:
 the three outputs `ctl db migrate check` reads (nothing for a current database, `Can apply` lines for
 pending files, an error on stdout with a failing exit for a changed or missing applied file), the
 transaction behaviour the guide states, and the shape of the image (no shell, no migration inside, a

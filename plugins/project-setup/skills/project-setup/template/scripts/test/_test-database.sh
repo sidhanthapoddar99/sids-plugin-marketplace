@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test/_test-database.sh — the throwaway PostgreSQL servers one `ctl test` run owns. SOURCE it after
+# test/_test-database.sh — the throwaway PostgreSQL servers one `ctl gate test` run owns. SOURCE it after
 # _lib.sh and _process.sh; test/test.sh is the one caller.
 #
 # A suite marked `db` in scripts/gate/_targets.sh runs against this run's server, never against the

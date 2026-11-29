@@ -59,7 +59,7 @@ A repo whose `ctl` is not the template's is adopted only when the user says yes,
 
    | Old verb | Becomes |
    |---|---|
-   | The same job as a template verb: `setup`, `check`, `status`, `dev`, `test`, `gate`, `up`, `build` and the rest of § Verbs | That template verb. Port only its project-specific commands into the worker's `[ADAPT]` points. |
+   | The same job as a template verb: `setup`, `check`, `status`, `dev`, `gate`, `up`, `build` and the rest of § Verbs | That template verb. Map a standalone test verb to `gate test`. Port only project-specific commands into the worker's `[ADAPT]` points. |
    | A project job with no template verb, such as `train` or `notebook` | A new worker `scripts/<group>/<name>.sh` with the preamble and `--help`, plus one `run` line and one help row in `ctl` (§ Extending the copied router). |
    | A second name for a job that already has one, such as `model-gate` beside `gate` | Deleted. The template name stays. |
    | A verb that only prints that its work moved or ended | Deleted. |
@@ -112,12 +112,15 @@ are a separate suite and are not installed by CTL.
 | | `db backup`, `db restore <dir>` | Dump to `${BACKUP_DIR}/<timestamp>/`; load back. With SeaweedFS in the data core, a backup also copies its store cold (`seaweedfs.tar`), and refuses while an app container or a `ctl dev` process runs, so the objects match the dump; `--no-objects` skips the copy and says the result is not recoverable. Restore validates the PostgreSQL archive and the object archive before mutation and refuses while configured app containers or recorded host processes run. |
 | Administration | `manage ops <list\|create\|disable\|enable\|reset-password\|lockout>` | Operator accounts, without the web auth flow. Below. |
 | | `manage settings <list\|get\|set>` | Platform settings, value parsed as JSON. |
-| Test | `test [app…\|e2e]` | Each app's own suite, under the TESTING settings in `.env`. A suite marked `db` gets its own copy of a throwaway, migrated PostgreSQL. A suite marked `db workers` runs on `TEST_DB_WORKERS` pytest-xdist workers, each with a server and a database of its own. `e2e`: a throwaway stack. See `project-testing/references/02_dynamic-tests.md`. |
+| Test | `gate test [app…]` | Every suite under the ladder lock, or only the named suites. A suite marked `db` gets its own throwaway PostgreSQL database. A suite marked `db workers` uses `TEST_DB_WORKERS` pytest-xdist workers, each with a server and database of its own. See `project-testing/references/02_dynamic-tests.md`. |
+| | `gate test --changed [ref] [--dry-run]` | Run the suites that uncommitted changes reach. Give a ref to include changes since its merge base with HEAD. `--dry-run` lists the targets. |
+| | `gate test <app> -- <filter>` | Filter one app's suite by test name. The runner must report a passing test for the run to succeed. |
+| | `gate test e2e [--keep]` | Test a throwaway browser stack. `--keep` leaves it running for debugging. |
 | | `build save\|start\|clean` | Frozen test builds under `${LOGS_DIR}/test_build/`. `10_production.md`. |
 | Gates | `gate [--changed \| --delta <base> \| --all \| all] [--dry-run] [-q]` | The ladder: lint → typecheck → dead → audit → test → check → build → e2e, trimmed to the rungs `AGENTS.md` lists. The floor is `lint typecheck test check`. Plain `gate` checks what the uncommitted changes reach, `--delta <base>` the changes since a branch, a commit or a date-time, and `--all` or `all` everything. `--dry-run` prints the selection and runs nothing; it does not go with `--all`. `check` always runs, and the run names every rung and app it skipped. Stops at the first red, names every rung not reached. A green run records the tree it passed, and a later run on the same tree and base prints `already green` and runs nothing; `--rerun` runs it again. One run per user at a time, under a memory lid. `project-testing/references/01_static-checks.md`, `project-testing/references/03_test-speed-and-resources.md`. |
 | | `gate [static\|dynamic] [mode] [--cpus LIST] [--build-jobs N] [--memory SIZE]` | Override the TESTING settings in `.env` for one ladder run. A rung run by name takes none of these flags and reads the shell and `.env`. `project-testing/references/03_test-speed-and-resources.md`. |
 | | `gate static\|dynamic [-q]` | The listed rungs that read the code, or the ones that run it. Ladder order kept. |
-| | `gate <rung> [-q]` | One rung, on the whole repo unless apps are named. `gate lint [app…] [--staged]` and `gate typecheck [app…]` take apps; the others take none. |
+| | `gate <rung> [-q]` | Run one rung. `gate lint [app…] [--staged]`, `gate typecheck [app…]` and `gate test [app…]` accept app names. |
 | | `gate clones\|fuzz\|perf` | By name. Never in the ladder. |
 | Releases | `merge <branch> [--minor[=PART]] [--major[=PART]] [--dry-run]` | The one way a branch lands on the default branch. In the worktree that holds it: merge the default branch in, set the version of each part the branch changed (`VERSION_PARTS` in `scripts/release/versions.sh`) and commit them, run `gate --delta <default>` once with `CTL_MERGE=1`, then fast-forward the main tree. Never pushes. `15_releases.md`. |
 | Configuration | `setup [--remove-unlisted]` | The env step of `setup env`, then toolchains installed and activated, then source-package dependencies and hooks installed. |
@@ -137,7 +140,7 @@ Constants that hold everywhere: root-relative paths with `--project-directory <r
 
 **The docker guard runs first, by name.** Every docker verb calls `require_docker` before its first compose call. It tells three faults apart: not installed, engine not running, compose plugin missing. Compose itself reports a dead engine as a config error, which is how an earlier `up.sh` printed "invalid modifier combination" for "Docker is not running". `ctl status` shows the same three states without dying.
 
-The `scripts/` groups are `common config dev container db admin test gate worktree`. A gate rung never holds logic: it calls the same worker its dev verb calls (`gate/test.sh` → `test/test.sh`); lint and typecheck have no separate dev verb, the rung is the worker, so the gate and the loop cannot drift.
+The `scripts/` groups are `common config dev container db admin test gate worktree`. A gate rung and its focused run share one implementation. Lint and typecheck run in their rung files. The test rung and the ladder call `scripts/test/test.sh` for the suites they select.
 
 ## Deploy transcripts
 

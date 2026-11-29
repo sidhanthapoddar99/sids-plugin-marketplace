@@ -8,7 +8,7 @@ dependencies = ["fastapi", "uvicorn", "pydantic-settings", "sqlalchemy", "asyncp
 dev = ["pytest", "pytest-asyncio", "pytest-xdist", "ruff", "httpx", "mypy", "deptry", "bandit", "pip-audit"]
 
 # tests/ imports app, so the app folder is on the path. Async tests and fixtures need no marker each.
-# ctl test adds the pytest-xdist flags when it runs this suite on more than one worker.
+# ctl gate test adds the pytest-xdist flags when it runs this suite on more than one worker.
 [tool.pytest.ini_options]
 pythonpath = ["."]
 asyncio_mode = "auto"

@@ -481,7 +481,7 @@ def test_e2e_runs_as_its_own_compose_project_and_leaves_the_core_running(project
     bun = project.root.parent / "bin/bun"
     bun.write_text('#!/bin/sh\npwd > "$TEST_ROOT/e2e.suite"\n')
     bun.chmod(0o755)
-    result = project.ctl("test", "e2e")
+    result = project.ctl("gate", "test", "e2e")
     assert result.returncode == 0, result.stdout + result.stderr
     name, data = (project.root / "e2e.stack").read_text().splitlines()
     assert name == "fixture-project-e2e"

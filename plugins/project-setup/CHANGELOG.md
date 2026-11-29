@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0
+
+- **Run tests through `ctl gate test`**. With no app, it runs every suite and holds the ladder lock. Name one or more apps for a focused run, or use `ctl gate test --changed [ref]` to use the ladder's reach rules. Add `--dry-run` to see the targets first.
+- **Filter one app by test name.** `ctl gate test <app> -- <filter>` uses the app's test runner and succeeds only when it reports a passing test. `ctl gate test e2e [--keep]` runs the browser suite.
+- The retired test verb exits 1 and prints the replacement command with its arguments quoted for the shell.
+
 ## 0.30.1
 
 - `ctl merge` now versions Docker changes for whole-repo parts. See [shipping paths](skills/project-setup/references/15_releases.md#shipping-paths).

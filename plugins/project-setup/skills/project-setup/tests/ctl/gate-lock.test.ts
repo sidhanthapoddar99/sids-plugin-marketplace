@@ -79,3 +79,37 @@ test('a lock file that is a symlink is refused, because ctl did not make it', ()
   expect(run.err).toContain('is a symlink');
   expect(a.rungs()).toEqual([]);
 });
+
+test('a bare test rung waits for and holds the ladder lock while a named run can proceed', async () => {
+  const releaseLadder = join(a.base, 'release');
+  const releaseTest = join(b.base, 'release');
+  const ladder = a.start(['gate'], { HOLD_FILE: releaseLadder });
+  let full: ReturnType<Fixture['start']> | undefined;
+  try {
+    await until('the ladder to reach lint', () => a.rungs().length > 0);
+    b.git('init', '-q');
+    full = b.start(['gate', 'test'], { GATE_LOCK_FILE: a.lock, HOLD_FILE: releaseTest, HOLD_RUNG: 'test' });
+    await until('the test rung to wait', () => full!.output().includes('waiting for it to finish'));
+    expect(b.rungs()).toEqual([]);
+    const checkoutLock = join(b.git('rev-parse', '--absolute-git-dir').trim(), 'ctl-gate.lock');
+    expect(b.bash('exec {fd}<"$OWN" || exit 2; flock -n -x "$fd"', { OWN: checkoutLock }).code).toBe(1);
+
+    const named = b.ctl(['gate', 'test', 'engine'], { GATE_LOCK_FILE: a.lock });
+    expect(named.code, named.all).toBe(0);
+    expect(b.rungs()).toHaveLength(1);
+    expect(b.rungs()[0]).toStartWith('test args=[engine]');
+    expect(holder(a, a.lock)).toBe(a.root);
+
+    writeFileSync(releaseLadder, '');
+    await until('the test rung to hold the lock', () => b.rungs().length === 2);
+    expect(b.rungs()[1]).toStartWith('test args=[]');
+    expect(holder(a, a.lock)).toBe(b.root);
+  } finally {
+    writeFileSync(releaseLadder, '');
+    writeFileSync(releaseTest, '');
+    for (const run of await Promise.all([ladder.done, full?.done])) {
+      if (run) expect(run.code, run.all).toBe(0);
+    }
+  }
+  expect(holder(a, a.lock)).toBe('');
+});

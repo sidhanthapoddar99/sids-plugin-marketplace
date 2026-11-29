@@ -30,7 +30,9 @@ One paragraph: what this product is and which apps make it.
 | `ctl up preset [<name>]` · `ctl up set-preset` | run a saved `up` line · save one from the pickers |
 | `ctl db migrate [new "<msg>"]` | apply or create a migration |
 | `ctl manage ops\|settings` | the break-glass operator console |
-| `ctl test [app…\|e2e]` · `ctl gate [static\|dynamic] [--changed\|--delta <base>\|--all] [--dry-run] [-q]` | suites, or the ladder over what changed, or half of it |
+| `ctl gate test [app…]` · `ctl gate test <app> -- <filter>` | Every suite, named suites or tests matching a name filter in one app |
+| `ctl gate test --changed [ref] [--dry-run]` · `ctl gate test e2e [--keep]` | Suites reached by changes or the browser suite on a throwaway stack |
+| `ctl gate [static\|dynamic] [--changed\|--delta <base>\|--all] [--dry-run] [-q]` | The ladder over what changed, or half of it |
 | `ctl setup` · `ctl setup env` · `ctl check` · `ctl status` | create env files and deps · only `.env`, credentials and storage dirs · the repo contract · the doctor |
 | `ctl worktree create\|list\|remove\|trim` | named worktrees in `.worktrees/` on a pool of warm slots |
 

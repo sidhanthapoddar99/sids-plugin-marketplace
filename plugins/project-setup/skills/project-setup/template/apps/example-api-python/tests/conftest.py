@@ -1,6 +1,6 @@
 """The database fixture of the api's tests.
 
-ctl test gives this suite its own database, a copy of the migrated test_template, in
+ctl gate test gives this suite its own database, a copy of the migrated test_template, in
 TEST_DATABASE_URL. On more than one worker, worker_database.py gives each pytest-xdist worker a
 database of its own on a server of its own, and points TEST_DATABASE_URL at it. Read it in a
 fixture, as below, never at import: a worker imports this file before it learns its database.
@@ -35,7 +35,7 @@ async def conn() -> AsyncIterator[asyncpg.Connection]:
     url = os.environ.get("TEST_DATABASE_URL", "")
     if not url:
         pytest.fail(
-            "TEST_DATABASE_URL is not set: run this suite through `ctl test`, "
+            "TEST_DATABASE_URL is not set: run this suite through `ctl gate test`, "
             "which starts its database",
             pytrace=False,
         )

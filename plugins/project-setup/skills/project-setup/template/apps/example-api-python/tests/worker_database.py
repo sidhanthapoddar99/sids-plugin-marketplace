@@ -1,6 +1,6 @@
 """One database per pytest-xdist worker, on that worker's own PostgreSQL server.
 
-ctl test runs a suite marked `db workers` with `-n <workers>`, starts one server per worker, and
+ctl gate test runs a suite marked `db workers` with `-n <workers>`, starts one server per worker, and
 lists one URL per server in TEST_DATABASE_URLS, in worker order. Before worker gw<n> starts, the
 controller creates an OwnedDatabase for it on server n, a copy of TEST_DATABASE_TEMPLATE, and hands
 the URL over in workerinput. The worker points TEST_DATABASE_URL and the other database settings at
@@ -42,7 +42,7 @@ def worker_index(worker: str, servers: int) -> int:
     if index >= servers:
         raise RuntimeError(
             f"worker {worker} has no test database server: TEST_DATABASE_URLS lists "
-            f"{servers}. Run the suite through `ctl test`, which starts one server per worker"
+            f"{servers}. Run the suite through `ctl gate test`, which starts one server per worker"
         )
     return index
 
@@ -85,7 +85,7 @@ def pytest_configure_node(node) -> None:  # node: xdist's WorkerController
     if not template:
         raise RuntimeError(
             "TEST_DATABASE_TEMPLATE is not set, so a worker has no database to copy. "
-            "Run the suite through `ctl test`"
+            "Run the suite through `ctl gate test`"
         )
     worker = node.gateway.id
     servers = os.environ.get("TEST_DATABASE_URLS", "").split()

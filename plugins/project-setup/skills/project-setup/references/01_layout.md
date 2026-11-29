@@ -74,7 +74,7 @@ The root holds config, the brief, and folders. Never loose code. Before creating
 | `.gitignore` / `.dockerignore` | Ignore lists | Curated per ecosystem present. Tool config that spans the whole repo (`knip.json`) may sit at root; lint config for one ecosystem sits in the app (`biome.json`, `.oxlintrc.json`, `ruff` in `pyproject.toml`). |
 | `ctl` | The single entrypoint | Thin router into `scripts/`. |
 | `AGENTS.md` | The agent brief | Records the repo's choices and working rules. |
-| `lefthook.yml` | Optional. Git hooks | Every hook calls `ctl` (`ctl gate lint --staged`, `ctl test`), never a tool directly. |
+| `lefthook.yml` | Optional. Git hooks | Every hook calls `ctl` (`ctl gate lint --staged`, `ctl gate test`), never a tool directly. |
 | `README.md` / `LICENSE` | | |
 
 > No workspace. `package.json`, `bun.lock`, `pnpm-workspace.yaml` never live in the root, in `apps/`, or directly in a group folder (the static-frontend group, `apps/packages/`). Each app and each package owns its own manifest and lock, because a workspace hoists dependencies and then no app can be lifted out or built alone. `ctl check` fails on it. This page is the home of the rule; the tripwire in `11_conventions.md` and the check in `08_ctl.md` point here.

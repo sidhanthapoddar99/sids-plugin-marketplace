@@ -68,10 +68,10 @@ The ladder, in order  (ctl gate runs the rungs this repo lists; ctl gate <rung> 
   typecheck [app…]                     tsc --noEmit · mypy · cargo check · go vet
   dead                                 dead-code census at zero: knip full + production · deptry · cargo udeps
   audit                                gitleaks · bandit · pip-audit · bun audit · cargo audit · govulncheck
-  test                                 every app's own suite  (= ctl test)
+  test [app… | --changed [ref]]         every suite, named suites or suites reached by changes (test -h for filters)
   check                                the repo contract: env · layout · compose · brief  (= ctl check)
   build                                every image and bundle, plus the Go binary  (= ctl build)
-  e2e                                  the whole browser suite on a throwaway stack  (= ctl test e2e)
+  e2e                                  the whole browser suite on a throwaway stack
 
 Groups  (the listed rungs, filtered by kind, ladder order kept, in any mode)
   static                               the rungs that read the code: lint typecheck dead audit check build
@@ -161,16 +161,6 @@ done
 (( ${#SELECTED[@]} )) || die "no $GROUP rung is listed in RUNGS (${RUNGS[*]}) — nothing to prove"
 RUNGS=("${SELECTED[@]}")
 
-# rung_targets <rung> — the reached targets that are rows of <rung> with a folder on disk, in table
-# order. A deleted app's paths still count as changed, but there is nothing left to check there.
-rung_targets() {
-  local name folder _ out=""
-  while read -r name folder _; do
-    [[ " $CHANGED_TARGETS " == *" $name "* && -d $CTL_ROOT/$folder ]] && out+=" $name"
-  done < <(gate_target_rows "$1")
-  printf '%s\n' "${out# }"
-}
-
 # plan_rungs [quiet] — what each rung runs: "full", a list of targets, or "" when the changes do not
 # reach it. Without `quiet` it prints the change set and the plan.
 declare -A RUNG_PLAN=()
@@ -184,7 +174,7 @@ plan_rungs() {
   fi
   for rung in "${RUNGS[@]}"; do
     if (( FULL || CHANGED_FULL )) || [[ $rung == check ]]; then RUNG_PLAN[$rung]=full
-    elif is_targeted "$rung"; then RUNG_PLAN[$rung]=$(rung_targets "$rung")
+    elif is_targeted "$rung"; then RUNG_PLAN[$rung]=$(gate_changed_targets "$rung")
     elif (( CHANGED_COUNT )); then RUNG_PLAN[$rung]=full
     else RUNG_PLAN[$rung]=""; fi
     (( ! FULL )) && [[ -z $quiet ]] || continue
@@ -244,8 +234,8 @@ fi
 gate_lock_take "gate $GROUP" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 gate_lid_reexec "${BASH_SOURCE[0]}" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 
-# run_rung <rung> — the rung's worker in full, or on its targets. The test rung's targets go to
-# scripts/test/test.sh, the worker the rung itself runs, because the rung takes no target.
+# run_rung <rung> — the rung's worker in full or on its targets. A targeted test plan
+# goes straight to the suite worker under the ladder's existing lock and receipts.
 run_rung() {
   local rung="$1" targets=()
   if [[ ${RUNG_PLAN[$rung]} == full ]]; then bash "$CTL_ROOT/scripts/gate/$rung.sh"; return; fi

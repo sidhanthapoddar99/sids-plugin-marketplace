@@ -12,10 +12,10 @@ let base: string, root: string;
 const slot = () => join(root, '.worktrees/work');
 const env = (extra: Record<string, string> = {}) => ({
   PATH: `${dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`, HOME: base, NO_COLOR: '1', LANG: 'C.UTF-8',
-  GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', FIXTURE_BASE: base, GIT_AUTHOR_NAME: 'ctl test', GIT_AUTHOR_EMAIL: 'ctl-test@example.invalid',
-  GIT_COMMITTER_NAME: 'ctl test', GIT_COMMITTER_EMAIL: 'ctl-test@example.invalid', ...extra });
+  GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', FIXTURE_BASE: base, GIT_AUTHOR_NAME: 'CTL Fixture', GIT_AUTHOR_EMAIL: 'ctl-test@example.invalid',
+  GIT_COMMITTER_NAME: 'CTL Fixture', GIT_COMMITTER_EMAIL: 'ctl-test@example.invalid', ...extra });
 function git(dir: string, ...args: string[]) {
-  const r = spawnSync('git', ['-c', 'user.name=ctl test', '-c', 'user.email=ctl-test@example.invalid', '-c', 'commit.gpgsign=false',
+  const r = spawnSync('git', ['-c', 'user.name=CTL Fixture', '-c', 'user.email=ctl-test@example.invalid', '-c', 'commit.gpgsign=false',
     '-c', 'core.hooksPath=/dev/null', '-c', 'init.defaultBranch=main', ...args], { cwd: dir, env: env(), encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout.trim();

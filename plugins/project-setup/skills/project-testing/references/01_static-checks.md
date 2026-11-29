@@ -43,7 +43,7 @@ Order is cost. Each rung fails cheaper than the next, so a red at the bottom nev
 | `build` | static | every image and bundle | minutes |
 | `e2e` | dynamic | the whole browser suite against the built stack | minutes |
 
-`ctl gate -q` prints one line with counts per green rung and the full output of a red one. Quiet hides nothing that failed. A rung run by name takes no app, so `ctl gate <rung>` checks the whole repo. Two exceptions double as the dev verb: `ctl gate lint [app…] [--staged]` and `ctl gate typecheck [app…]`. Tests narrow through `ctl test [app…]`.
+`ctl gate -q` prints one line with counts per green rung and the full output of a red one. Quiet hides nothing that failed. A rung run by name checks the whole repo by default. Pass app names to focus `ctl gate lint [app…] [--staged]`, `ctl gate typecheck [app…]` or `ctl gate test [app…]`.
 
 Plain `ctl gate` runs the ladder on what the uncommitted changes reach. `ctl gate --delta <base>` runs it on the changes since a base, and `ctl gate --all` on everything. `03_test-speed-and-resources.md` owns the modes, the selection rules, the TESTING settings in `.env`, the one-run lock and the memory lid.
 
@@ -55,7 +55,7 @@ Every rung, and every check inside one, keeps four promises:
 
 1. **Exit 0 only when the rule was proved.** A check that cannot find its target dies by name. Green never means "nothing ran".
 2. **Name the file and the line** when it fails.
-3. **One implementation, two callers.** `ctl test` and `gate test` run the same worker; `ctl test e2e` and `gate e2e` the same. Never a second copy of a suite.
+3. **One implementation.** The ladder and standalone runs share the unit and browser suite workers, so changing a suite changes both.
 4. **A check is a lint rule when it can be.** A rule a linter can express is a linter config, not a script and not a test. A shell file exists only for what no linter can do: read the env contract, validate compose, drive a build.
 
 ## Linters
@@ -102,7 +102,7 @@ In the project: `scripts/gate/` (`all.sh` = the ladder, its two groups and its m
 
 ## Git hooks
 
-Optional, on the user's word. Usually earned at the second contributor, or with CI. A hook calls `ctl`, never a tool directly, so a hook and the gate cannot drift: `ctl gate lint --staged` on commit, `ctl test` on push. Save this as `lefthook.yml` at the root, add `lefthook` to `.mise.toml` `[tools]` with a resolved version, and run `ctl setup`, which runs `lefthook install`; without that the hooks never fire. Add `lefthook` to the `Dev` row of the `Stack` table in `AGENTS.md`. Once added, the hooks stay.
+Optional, on the user's word. Usually earned at the second contributor, or with CI. A hook calls `ctl`, never a tool directly, so a hook and the gate cannot drift: `ctl gate lint --staged` on commit, `ctl gate test` on push. Save this as `lefthook.yml` at the root, add `lefthook` to `.mise.toml` `[tools]` with a resolved version, and run `ctl setup`, which runs `lefthook install`; without that the hooks never fire. Add `lefthook` to the `Dev` row of the `Stack` table in `AGENTS.md`. Once added, the hooks stay.
 
 ```yaml
 pre-commit:
@@ -116,6 +116,6 @@ pre-commit:
 pre-push:
   commands:
     test:
-      run: ctl test
+      run: ctl gate test
 ```
 

@@ -211,7 +211,7 @@ def test_missing_root_env_fails_with_setup_instruction(tmp_path: Path) -> None:
 
 # The RUST section: ctl hands CTL_RUST_DEBUG to Cargo as CARGO_PROFILE_DEV_DEBUG, which the test
 # profile inherits. Both loaders that come before a Cargo command apply it: require_env (ctl dev)
-# and the test settings (ctl test, ctl gate). "unset" means Cargo.toml decides.
+# and the test settings used by ctl gate. "unset" means Cargo.toml decides.
 SETTINGS = LIB.parent / "_test-settings.sh"
 RUST_LOADERS = {
     "require_env": 'source "$1"; cd "$CTL_ROOT"; require_env',

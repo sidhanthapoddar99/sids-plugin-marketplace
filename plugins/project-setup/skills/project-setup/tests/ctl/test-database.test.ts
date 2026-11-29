@@ -1,4 +1,4 @@
-// ctl test and the throwaway PostgreSQL a run owns (scripts/test/_test-database.sh), against a fake
+// ctl gate test and the throwaway PostgreSQL a run owns (scripts/test/_test-database.sh), against a fake
 // docker that records its calls: one server per run, migrated once, one database copy per db suite,
 // the caller's own database, the sweep of leftovers, and the server's removal when the run ends. A
 // suite marked `db workers` on more than one worker gets one server per worker, each migrated, and
@@ -56,7 +56,7 @@ afterEach(() => f.cleanup());
 
 describe('a db suite', () => {
   test('runs against the run\'s own server: the dev image on tmpfs, migrated once, then removed', () => {
-    const result = f.ctl(['test', 'probe'], withCore);
+    const result = f.ctl(['gate', 'test', 'probe'], withCore);
     expect(result.code, result.all).toBe(0);
     const server = calls().find(call => call.startsWith('run -d '))!;
     expect(server).toContain('--tmpfs /var/lib/postgresql');
@@ -75,7 +75,7 @@ describe('a db suite', () => {
   });
 
   test('each db suite gets its own copy of the migrated database, and the server starts once', () => {
-    const result = f.ctl(['test', 'probe', 'other', 'plain'], withCore);
+    const result = f.ctl(['gate', 'test', 'probe', 'other', 'plain'], withCore);
     expect(result.code, result.all).toBe(0);
     expect(calls().filter(call => call.startsWith('run -d ')).length).toBe(1);
     expect(calls().filter(call => call.startsWith('run --rm ')).length).toBe(1);
@@ -87,26 +87,26 @@ describe('a db suite', () => {
   });
 
   test('a run with no db suite starts no server', () => {
-    expect(f.ctl(['test', 'plain'], withCore).code).toBe(0);
+    expect(f.ctl(['gate', 'test', 'plain'], withCore).code).toBe(0);
     expect(calls().filter(call => call.startsWith('run '))).toEqual([]);
   });
 
   test('a caller\'s TEST_DATABASE_URL is used as it is, and no server starts', () => {
-    const result = f.ctl(['test', 'probe'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci' });
+    const result = f.ctl(['gate', 'test', 'probe'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci' });
     expect(result.code, result.all).toBe(0);
     expect(calls().filter(call => call.startsWith('run '))).toEqual([]);
     expect(seen()).toBe('probe postgresql://ci@db:5432/ci\n');
   });
 
   test('a project with no postgres in its data core starts no server', () => {
-    expect(f.ctl(['test', 'probe']).code).toBe(0);
+    expect(f.ctl(['gate', 'test', 'probe']).code).toBe(0);
     expect(calls()).toEqual([]);
     expect(seen()).toBe('probe none\n');
   });
 
   test('failed migrations stop the run by name and remove the server', () => {
     writeFileSync(join(f.base, 'migrate-exit'), '1\n');
-    const result = f.ctl(['test', 'probe'], withCore);
+    const result = f.ctl(['gate', 'test', 'probe'], withCore);
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('the migrations failed on the test database');
     expect(calls().at(-1)).toBe('rm -f server-1');
@@ -116,7 +116,7 @@ describe('a db suite', () => {
   test('a server whose run is gone is removed first, and a live run keeps its own', () => {
     const identity = (pid: number) => readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[19];
     writeFileSync(join(f.base, 'ps.txt'), `dead-1 999999999:1\nlive-1 ${process.pid}:${identity(process.pid)}\n`);
-    expect(f.ctl(['test', 'probe'], withCore).code).toBe(0);
+    expect(f.ctl(['gate', 'test', 'probe'], withCore).code).toBe(0);
     expect(calls()).toContain('rm -f dead-1');
     expect(calls()).not.toContain('rm -f live-1');
   });
@@ -128,7 +128,7 @@ const pytestSeen = () => Object.fromEntries(readFileSync(join(f.base, 'pytest.se
 
 describe('a suite marked db workers', () => {
   test('gets one server per worker, each migrated, with distinct URLs and no password in the output; stop removes every server', () => {
-    const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
+    const result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
     expect(result.code, result.all).toBe(0);
     const servers = calls().filter(call => call.startsWith('run -d '));
     expect(servers.length).toBe(3);
@@ -158,7 +158,7 @@ describe('a suite marked db workers', () => {
   });
 
   test('runs serially on one server with TEST_DB_WORKERS=1: the serial path is unchanged', () => {
-    const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '1' });
+    const result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '1' });
     expect(result.code, result.all).toBe(0);
     expect(calls().filter(call => call.startsWith('run -d ')).length).toBe(1);
     expect(calls().filter(call => call.startsWith('run --rm ')).length).toBe(1);
@@ -171,7 +171,7 @@ describe('a suite marked db workers', () => {
   });
 
   test('a plain db suite in the same run reads the first server', () => {
-    const result = f.ctl(['test', 'probe', 'pyw'], { ...withCore, TEST_DB_WORKERS: '2' });
+    const result = f.ctl(['gate', 'test', 'probe', 'pyw'], { ...withCore, TEST_DB_WORKERS: '2' });
     expect(result.code, result.all).toBe(0);
     expect(calls().filter(call => call.startsWith('run -d ')).length).toBe(2);
     expect(seen()).toMatch(/^probe postgresql:\/\/test:[0-9a-f]{32}@127\.0\.0\.1:23456\/test_probe\n$/);
@@ -182,7 +182,7 @@ describe('a suite marked db workers', () => {
   test('a failed migration on one server prints that server\'s output, runs no suite and removes every server and its logs', () => {
     writeFileSync(join(f.base, 'migrate-exit-server-2'), '1\n');
     const tmp = join(f.base, 'tmp'); mkdirSync(tmp);
-    const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3', TMPDIR: tmp });
+    const result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3', TMPDIR: tmp });
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('the migrations failed on test database server 1:');
     expect(result.err).toContain('migrate on server-2');
@@ -195,7 +195,7 @@ describe('a suite marked db workers', () => {
 
   test('a failed copy on one server prints that server\'s output, runs no suite and removes every server', () => {
     writeFileSync(join(f.base, 'copy-exit-server-3'), '');
-    const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
+    const result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('the copy for the pyw suite failed on test database server 2:');
     expect(result.err).toContain('copy on server-3');
@@ -206,7 +206,7 @@ describe('a suite marked db workers', () => {
 
   test('a server that fails to start removes the servers started before it', () => {
     writeFileSync(join(f.base, 'start-exit-3'), '');
-    const result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
+    const result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DB_WORKERS: '3' });
     expect(result.code).not.toBe(0);
     expect(result.err).toContain('could not start the test database from postgres:18');
     expect(calls().filter(call => call.startsWith('run --rm '))).toEqual([]);
@@ -214,23 +214,23 @@ describe('a suite marked db workers', () => {
   });
 
   test('a caller\'s TEST_DATABASE_URL runs it serially by default, and refuses more workers by name', () => {
-    let result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci' });
+    let result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci' });
     expect(result.code, result.all).toBe(0);
     expect(result.out).not.toContain('db test worker');
     expect(pytestSeen().args).toBe('run pytest');
     expect(calls().filter(call => call.startsWith('run '))).toEqual([]);
-    result = f.ctl(['test', 'pyw'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci', TEST_DB_WORKERS: '4' });
+    result = f.ctl(['gate', 'test', 'pyw'], { ...withCore, TEST_DATABASE_URL: 'postgresql://ci@db:5432/ci', TEST_DB_WORKERS: '4' });
     expect(result.code).toBe(1);
     expect(result.err).toContain('TEST_DB_WORKERS=4 gives each worker a server of its own, and TEST_DATABASE_URL names one database');
   });
 
   test('workers on a row that is not a pytest db suite stop the run before any server starts', () => {
     const targets = f.read('scripts/gate/_targets.sh');
-    for (const [row, message] of [['"probe apps/probe bun test db workers"', 'ctl test runs workers for pytest suites only'],
+    for (const [row, message] of [['"probe apps/probe bun test db workers"', 'ctl gate test runs workers for pytest suites only'],
       ['"pyw apps/pyw python test workers"', 'marks pyw with workers but not db']]) {
       const name = row.split(' ')[0].slice(1);
       f.put('scripts/gate/_targets.sh', targets.replace(new RegExp(`"${name} [^"]*"`), row));
-      const result = f.ctl(['test', name], { ...withCore, TEST_DB_WORKERS: '2' });
+      const result = f.ctl(['gate', 'test', name], { ...withCore, TEST_DB_WORKERS: '2' });
       expect(result.code).toBe(1);
       expect(result.err).toContain(message);
       expect(calls()).toEqual([]);

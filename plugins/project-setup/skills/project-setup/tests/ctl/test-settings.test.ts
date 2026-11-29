@@ -1,4 +1,4 @@
-// The TESTING settings of ctl gate and ctl test: a flag wins over the process environment, which
+// The TESTING settings of the ladder and its standalone rungs: a flag wins over the process environment, which
 // wins over .env, which wins over the default. The gate loads .env before it reads any of them, and
 // a run nested in the gate (each stand-in rung resolves the settings again) sees the gate's values.
 // The fixture is no git checkout, so its change set widens to every rung, with no history needed.

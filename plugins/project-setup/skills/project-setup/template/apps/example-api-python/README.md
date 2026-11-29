@@ -3,7 +3,7 @@
 Identity, business logic, everything that writes to Postgres. Owns auth and issues JWTs.
 
 Run from here: `uv sync && uv run uvicorn app.main:app --reload`. Reads the root `.env` (skip-if-set) and `config.yaml`. Run through `ctl dev api` so they are loaded.
-Env keys: see `config.yaml`. Test: `ctl test api`, which starts its throwaway PostgreSQL. With `TEST_DB_WORKERS` above 1 it runs pytest-xdist workers, each with a server and a database of its own (`tests/worker_database.py`); `TEST_DB_WORKERS=1 ctl test api` runs serially.
+Env keys: see `config.yaml`. Test: `ctl gate test api`, which starts its throwaway PostgreSQL. With `TEST_DB_WORKERS` above 1 it runs pytest-xdist workers, each with a server and a database of its own (`tests/worker_database.py`); `TEST_DB_WORKERS=1 ctl gate test api` runs serially.
 
 ## Layout
 

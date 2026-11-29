@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/gate/_targets.sh — the apps that `ctl gate lint`, `ctl gate typecheck` and `ctl test`
+# scripts/gate/_targets.sh — the apps that `ctl gate lint`, `ctl gate typecheck` and `ctl gate test`
 # check, in one table. SOURCE it after _lib.sh. The three rungs read it, and so does the
 # changed-only selection (scripts/gate/_changed.sh), which maps a changed path to the row whose
 # folder holds it. One table, so a renamed or deleted app is edited once, and the selection can
@@ -10,21 +10,22 @@
 # folder here when you rename one. A run with no target skips a row whose folder is absent, because
 # a repo deletes the apps it does not have. A target named on the command line must exist, because
 # a typo that passes teaches the caller nothing. The word `db` among the rungs marks an app whose
-# tests read PostgreSQL: ctl test gives that suite its own copy of a throwaway, migrated database
+# tests read PostgreSQL: ctl gate test gives that suite its own copy of a throwaway, migrated database
 # (scripts/test/_test-database.sh). The word `workers` beside `db` marks a pytest suite that runs on
-# TEST_DB_WORKERS pytest-xdist workers, whole files to a worker: above 1, ctl test starts one
+# TEST_DB_WORKERS pytest-xdist workers, whole files to a worker: above 1, ctl gate test starts one
 # PostgreSQL server per worker and passes their URLs in TEST_DATABASE_URLS, and the suite's own
 # fixture gives worker gw<n> a database on server n. A row without `workers` runs serially.
+# Mark Bun rows that use Vitest with `vitest` so a name filter uses the suite's own runner.
 GATE_TARGETS=(
   # name     folder                              ecosystem  rungs
   "api       apps/example-api-python             python     lint typecheck test db workers"
   "database  apps/database/postgres              python     lint test db"
   "engine    apps/example-engine-rust            rust       lint typecheck test"
-  "single    apps/example-single-web-app-vite    bun        lint typecheck test"
-  "landing   apps/example-multi-web-app/landing  bun        lint typecheck test"
-  "app       apps/example-multi-web-app/app      bun        lint typecheck test"
-  "docs      apps/example-multi-web-app/docs     bun        lint typecheck test"
-  "dashboard apps/example-dashboard-nextjs       bun        lint typecheck test"
+  "single    apps/example-single-web-app-vite    bun        lint typecheck test vitest"
+  "landing   apps/example-multi-web-app/landing  bun        lint typecheck test vitest"
+  "app       apps/example-multi-web-app/app      bun        lint typecheck test vitest"
+  "docs      apps/example-multi-web-app/docs     bun        lint typecheck test vitest"
+  "dashboard apps/example-dashboard-nextjs       bun        lint typecheck test vitest"
   "cli       apps/example-tui-go                 go         lint typecheck test"
 )
 
@@ -70,7 +71,6 @@ gate_target_help() {
 gate_target_select() {
   local rung="$1" name folder ecosystem asked found verb="gate $1"
   shift
-  [[ $rung != test ]] || verb=test
   GATE_SELECTED=()
   [[ $# -ne 1 || $1 != all ]] || shift
   for asked; do
