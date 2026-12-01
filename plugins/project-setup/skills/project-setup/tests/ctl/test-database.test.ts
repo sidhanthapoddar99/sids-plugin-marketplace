@@ -66,7 +66,7 @@ describe('a db suite', () => {
     const migrate = calls().filter(call => call.startsWith('run --rm '));
     expect(migrate.length).toBe(1);
     expect(migrate[0]).toContain('--network container:server-1');
-    expect(migrate[0]).toMatch(/DATABASE_URL=postgresql:\/\/test:[0-9a-f]{32}@127\.0\.0\.1:5432\/test_template /);
+    expect(migrate[0]).toMatch(/DATABASE_URL=postgresql:\/\/test:[0-9a-f]{32}@127\.0\.0\.1:5432\/test_template\?options=-c%20search_path%3Dpublic%2C%22%24user%22 /);
     expect(migrate[0]).toContain(
       `--mount type=bind,source=${f.root}/apps/database/postgres/migrations,target=/migrate/migrations,readonly`);
     expect(migrate[0]).toMatch(/fixture\/migrate:dev run$/);

@@ -265,8 +265,11 @@ services:
     <<: *oneshot
     image: ghcr.io/sidhanthapoddar99/psg-sqlx-migrate:0.9.1@sha256:9c3147e534d309a059b5744a8d4f25ff861edc010f321a7da3d3e4be82f8957e
     user: ${MIGRATE_USER:?ctl sets it to the user running ctl; run ctl check}   # reads what that user can read
+    # search_path puts public first, so sqlx's unqualified _sqlx_migrations stays in public even after a
+    # migration creates a schema named like the role ("$user" comes first by default; a second, empty
+    # history there would re-apply every file). Flyway's defaultSchema=public did the same.
     environment:                                # sqlx migrate run applies the pending files, then exits
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?options=-c%20search_path%3Dpublic%2C%22%24user%22
     volumes:                                    # a missing folder is an error, never an empty one that migrates nothing
       - { type: bind, source: ./apps/database/postgres/migrations, target: /migrate/migrations, read_only: true, bind: { create_host_path: false } }
     depends_on:

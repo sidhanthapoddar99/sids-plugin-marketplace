@@ -65,12 +65,14 @@ test_database_sql() {
 # test_database_migrate_one <image> <server> — migrate test_template on one server with this
 # checkout's migration files, mounted read-only as compose mounts them. The migration container joins
 # the server's own network, so it reaches the server whatever runtime runs Docker.
+# The search_path option is the migrate service's own (docker/compose.base.yaml), so both keep sqlx's
+# history table in public.
 test_database_migrate_one() {
   local -a user=()
   [[ -z ${MIGRATE_USER-} ]] || user=(--user "$MIGRATE_USER")   # as compose runs it: the caller's own user
   docker run --rm --network "container:${TEST_DATABASE_IDS[$2]}" "${user[@]}" \
     --mount "type=bind,source=$CTL_ROOT/apps/database/postgres/migrations,target=/migrate/migrations,readonly" \
-    -e DATABASE_URL="postgresql://$TEST_DATABASE_USER:$TEST_DATABASE_PASSWORD@127.0.0.1:5432/$TEST_DATABASE_TEMPLATE" \
+    -e DATABASE_URL="postgresql://$TEST_DATABASE_USER:$TEST_DATABASE_PASSWORD@127.0.0.1:5432/$TEST_DATABASE_TEMPLATE?options=-c%20search_path%3Dpublic%2C%22%24user%22" \
     "$1" run
 }
 

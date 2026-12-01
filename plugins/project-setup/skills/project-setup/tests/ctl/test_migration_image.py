@@ -30,7 +30,10 @@ import pytest
 import yaml
 
 SKILL = Path(__file__).resolve().parents[2]
-COMPOSE_IMAGE = yaml.safe_load((SKILL / "template/docker/compose.base.yaml").read_text())["services"]["migrate"]["image"]
+MIGRATE_SERVICE = yaml.safe_load((SKILL / "template/docker/compose.base.yaml").read_text())["services"]["migrate"]
+COMPOSE_IMAGE = MIGRATE_SERVICE["image"]
+# The query the migrate service adds to its DATABASE_URL: the search_path that keeps the history in public.
+MIGRATE_QUERY = MIGRATE_SERVICE["environment"]["DATABASE_URL"].partition("?")[2]
 CANDIDATE = os.environ.get("CTL_TEST_MIGRATION_IMAGE")
 DOCKERFILE = SKILL.parents[1] / "images/psg-sqlx-migrate/Dockerfile"
 POSTGRES = os.environ.get("CTL_TEST_POSTGRES_IMAGE", "postgres:19-alpine")
@@ -177,6 +180,30 @@ def test_a_fresh_database_gets_every_file_and_a_repeat_does_nothing(db: Database
     assert (repeat.returncode, repeat.stdout) == (0, "")
     info = db.migrate("info")
     assert info.returncode == 0 and info.stdout.count("installed") == 2
+
+
+def test_the_history_stays_in_public_when_a_migration_creates_a_schema_named_like_the_role(db: Database) -> None:
+    """PostgreSQL's default search_path is "$user", public. Once a migration creates a schema named like the
+    role, sqlx's unqualified CREATE TABLE IF NOT EXISTS _sqlx_migrations makes a second, empty history there,
+    and the next run applies every file again. The migrate service's search_path keeps the history in public."""
+    assert "search_path" in MIGRATE_QUERY, "the migrate service's DATABASE_URL pins no search_path"
+    db.put("1_schema.sql", "CREATE SCHEMA t;\n")   # t is the server's role
+    db.put("2_items.sql", "CREATE TABLE public.items (id int);\n")
+    pinned = f"postgresql://t:p@postgres:5432/{db.name}?{MIGRATE_QUERY}"
+    first = db.migrate("run", url=pinned)
+    assert first.returncode == 0, first.stdout + first.stderr
+    repeat = db.migrate("run", url=pinned)
+    assert (repeat.returncode, repeat.stdout) == (0, ""), repeat.stdout + repeat.stderr
+    histories = "SELECT string_agg(schemaname || '.' || tablename, ',' ORDER BY schemaname) FROM pg_tables WHERE tablename = '_sqlx_migrations'"
+    assert db.sql(histories) == "public._sqlx_migrations"
+    # Without the pin the same database fails: the trap is real, so the pin is what passes above.
+    assert db.migrate("run").returncode != 0
+    assert db.sql(histories) == "public._sqlx_migrations,t._sqlx_migrations"
+
+
+def test_the_test_database_migrates_with_the_same_search_path_as_the_migrate_service() -> None:
+    worker = (SKILL / "template/scripts/test/_test-database.sh").read_text()
+    assert MIGRATE_QUERY and f"$TEST_DATABASE_TEMPLATE?{MIGRATE_QUERY}\"" in worker
 
 
 def test_the_dry_run_prints_what_ctl_db_migrate_check_reads(db: Database) -> None:

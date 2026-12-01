@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- **SQLx's history stays in `public`.** SQLx names `_sqlx_migrations` without a schema, and PostgreSQL's default search path puts a schema named like the role first. In a repo whose first migration creates a schema with the role's name, the second run made a new, empty history there and applied every file again, failing at the first one. The `migrate` service's `DATABASE_URL`, and the test database's migration, now end in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first, as Flyway's `defaultSchema=public` did. Checked against the pinned migration image: without the option the second run fails, with it the second run applies nothing. No new image: the option is part of the address. `06_backend.md` says why, and that a Flyway move inserts its rows in `public._sqlx_migrations`.
+
 ## 0.32.0
 
 - **Exit 3 means "could not run", and it is never green.** A check that could not run, such as a suite whose outside checkout `.env` does not name, read as red before: the ladder stopped there and named no missing input. The template's gate, test and merge scripts now treat it as its own outcome, carried over from a product made from the template. See [the rung contract](skills/project-testing/references/01_static-checks.md#the-rung-contract).

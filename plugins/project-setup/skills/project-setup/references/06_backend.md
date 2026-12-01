@@ -124,6 +124,14 @@ and the command-line tool does not; if migrations ever run from two places again
 as two servers deploying to one managed PostgreSQL, add that lock: a small migration program on the
 library, or a lock `ctl` holds around the run.
 
+SQLx names its history table, `_sqlx_migrations`, without a schema, so PostgreSQL's search path
+decides where it lives. The default path is `"$user", public`: once a migration creates a schema with
+the role's name, the next run creates a second, empty history in that schema and applies every file
+again. The `migrate` service's `DATABASE_URL`, and the test database's migration with it, therefore
+ends in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first, as Flyway's
+`defaultSchema=public` did. Keep that option on any URL that runs migrations. It is percent-encoded,
+so compose never reads `$user` as a variable.
+
 SQLx's checksum is a SHA-384 of the file's bytes, line endings included, where Flyway's ignored
 them. `apps/database/postgres/migrations/.gitattributes` holds `*.sql text eol=lf`, so a checkout
 with `core.autocrlf` cannot hand the database a file that hashes differently.
@@ -148,7 +156,8 @@ database, and the template ships no command for it. The files keep their version
 `V<version>__<name>.sql` becoming `<version>_<name>.sql`, which `ctl check` accepts as the one
 allowed deletion. Each version Flyway applied gets its row in `_sqlx_migrations`, with SQLx's
 checksum of the file, before the first `sqlx migrate run`; without those rows SQLx applies every
-file again. `ctl db migrate status` and `check` create an empty `_sqlx_migrations` when it is
+file again. Flyway kept its own history in the schema its `defaultSchema` or `schemas` setting named.
+The SQLx rows go in `public._sqlx_migrations`, where the pinned search path above looks for them. `ctl db migrate status` and `check` create an empty `_sqlx_migrations` when it is
 missing, so the step must accept an empty table.
 
 SQLx does not manage every storage service. Neo4j constraints use the declared `neo4j-init` service;
