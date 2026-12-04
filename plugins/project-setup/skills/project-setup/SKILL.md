@@ -6,7 +6,7 @@ description: >-
 
 # project-setup
 
-One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the eighteen pages under `references/`. This file is the workflow and the map.
+One repo shape, one entrypoint, one origin. This skill decides where things go and how they connect, from the first commit to a production line that ships releases. It answers three kinds of request with the same rules: a bootstrap, an audit, and a single question mid-task. The rules live in the nineteen pages under `references/`. This file is the workflow and the map.
 
 Two sibling skills share this plugin. Tests, the gate ladder, test speed and review passes belong to `project-testing`. CI on GitHub, publishing a package, an image or binaries, tags, GitHub Releases and the curl installer belong to `project-release`. Their folders sit beside this skill's folder, under the plugin's `skills/`. A path that starts with `project-testing/` or `project-release/` is in that folder.
 
@@ -58,6 +58,7 @@ The process lives in `ctl`, not in the brief. When a habit keeps coming back, su
 | How `ctl up` assembles a stack: configs, modifiers, services, presets, include | `references/09_ctl_docker.md` |
 | Where worktrees live; warm slots, `ctl worktree`, a slot's `.env`, the trim, disk wear | `references/13_worktree.md` |
 | What makes it prod | `references/10_production.md` |
+| Where do logs go: `logs/` and `data/`, one folder per kind of log, retention, the container log archive | `references/18_logs.md` |
 | How HTTP exposure and TLS are configured | `references/12_http-and-tls.md` |
 | Is it green: tests, the gate ladder and its modes, TESTING settings, gate receipts, review passes | the `project-testing` skill, `project-testing/SKILL.md` |
 | How versions move and work lands: numbering, `ctl merge`, the version step, packages, the version log | `references/15_releases.md` |

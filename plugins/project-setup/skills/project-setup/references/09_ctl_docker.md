@@ -123,7 +123,7 @@ Without a data core, follow `08_ctl.md` § Without a data core. `ctl dev` skips 
 
 ## The passthroughs
 
-`down`, `restart`, `logs`, `exec`, `shell` and `health` run against `base`. The shipped services all live there, so no separate development proxy is left outside that model. Host development processes remain a separate plane; use `ctl stop` to stop both planes while retaining containers and data.
+`down`, `restart`, `logs`, `exec`, `shell` and `health` run against `base`. The shipped services all live there, so no separate development proxy is left outside that model. Host development processes remain a separate plane; use `ctl stop` to stop both planes while retaining containers and data. `ctl up`, `ctl down` and `ctl clean` copy each container's log to `logs/containers/` before compose recreates or removes the container, because Docker deletes a container's log with it (`18_logs.md` § The container log archive).
 
 ## What ctl check proves
 

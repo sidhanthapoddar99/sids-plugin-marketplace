@@ -23,7 +23,8 @@ Rules
             \${LOGS_DIR} or \${BASE_DIR}, each below the line it reads ·
             in .env, no relative storage path resolves outside BASE_DIR (an absolute one is deliberate) ·
             with .env, the DATA_DIR, LOGS_DIR and BACKUP_DIR folders exist and the current user can write
-            each — a deploy writes there, so the deploy user must own them (the fix names the chown)
+            each — a deploy writes there, so the deploy user must own them (the fix names the chown) ·
+            CONTAINER_LOGS_KEEP_DAYS is empty or a whole number of days
   layout    no package.json / bun.lock / pnpm-workspace.yaml at the root or directly in apps/ ·
             no folder under apps/ that holds a manifest and child folders with manifests (a group
             folder such as a static-frontend group or packages/ is not a workspace) ·
@@ -436,6 +437,14 @@ check_storage_paths() {
       owned=", and $(id -un) can write each"
     else
       fail ".env: ctl cannot resolve the storage paths — $dirs"
+    fi
+    # The container log retention: a value no whole number makes the archive delete nothing, quietly
+    # growing logs/containers, so the check names it (_container-logs.sh reads it).
+    # A missing helper is named by the template core rule, so the check goes on without it.
+    if [[ -f $CTL_ROOT/scripts/common/_container-logs.sh ]]; then
+      source "$CTL_ROOT/scripts/common/_container-logs.sh"
+      container_logs_keep_days >/dev/null \
+        || fail ".env: CONTAINER_LOGS_KEEP_DAYS=$CONTAINER_LOGS_KEEP_DAYS is not a whole number of days — empty keeps 60, 0 keeps every archive"
     fi
   fi
   pass "DATA_DIR, LOGS_DIR and BACKUP_DIR derive from BASE_DIR$owned"

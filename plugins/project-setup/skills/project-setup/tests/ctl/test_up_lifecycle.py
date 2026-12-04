@@ -1,5 +1,6 @@
 """Simulated Docker lifecycle tests using recording shims; no daemon is exercised."""
 
+import gzip
 import json
 import os
 import signal
@@ -27,6 +28,15 @@ with (root / "calls.jsonl").open("a") as stream:
     stream.write(json.dumps(args) + "\n")
 fixture = json.loads((root / "fixture.json").read_text())
 services = fixture["model"]["services"]
+if args[0] == "container":   # the container log archive (_container-logs.sh)
+    archived = fixture.get("archived", {})   # container id -> service
+    if args[1] == "ls":
+        print("\n".join(archived))
+    elif args[1] == "inspect":
+        print("\n".join(f"{ident}\t{archived[ident]}\t1\tFalse" for ident in args[4:]))
+    elif args[1] == "logs":
+        print("2026-12-04T10:00:00.000000000Z " + archived[args[-1]] + " said hello")
+    sys.exit(0)
 if args[0] == "inspect":
     for container in args[3:]:
         service = container.removeprefix("scoped-")
@@ -100,7 +110,7 @@ def fixture_env(root: Path, services: dict, *, declared_checks: bool = True, **o
     (root / "docker").mkdir()
     (root / "docker/compose.fixture.yaml").write_text("services: {}\n")
     (root / ".env").write_text("FIXTURE_ONLY=1\n")
-    (root / "fixture.json").write_text(json.dumps({"model": {"services": services}, **options}))
+    (root / "fixture.json").write_text(json.dumps({"model": {"name": "fixture", "services": services}, **options}))
     binary = root / "bin"
     binary.mkdir()
     docker = binary / "docker"
@@ -187,6 +197,28 @@ def test_a_migration_runs_to_its_end_before_the_start_up_limit_begins(tmp_path: 
     schema = calls(tmp_path, "run")
     assert [entry[-4:] for entry in schema] == [["run", "--rm", "-T", "migrate"]]
     assert recorded.index(schema[0]) < recorded.index(calls(tmp_path, "up")[0])
+
+
+def test_container_logs_are_kept_before_the_migration_and_the_up_recreate_anything(tmp_path: Path) -> None:
+    ident = "a" * 64
+    env = fixture_env(tmp_path, SCHEMA_MODEL, archived={ident: "api"},
+                      states={"migrate": [{"Status": "exited", "ExitCode": 0}]})
+    result = run(env, "api", schema="migrate")
+    assert result.returncode == 0, result.stderr
+    recorded = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    copied = recorded.index(["container", "logs", "--timestamps", ident])
+    assert copied < recorded.index(calls(tmp_path, "run")[0]) < recorded.index(calls(tmp_path, "up")[0])
+    [archive] = (tmp_path / "logs/containers").glob("2*/api.log.gz")
+    assert b"api said hello" in gzip.decompress(archive.read_bytes())
+
+
+def test_a_container_log_archive_that_fails_never_stops_the_start(tmp_path: Path) -> None:
+    env = fixture_env(tmp_path, {"api": {}}, archived={"not-an-id": "api"})
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs/containers").write_text("a file where the folder should be\n")
+    result = run(env, "api")
+    assert result.returncode == 0, result.stderr
+    assert calls(tmp_path, "up")
 
 
 def test_a_failed_migration_starts_no_app(tmp_path: Path) -> None:

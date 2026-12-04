@@ -145,7 +145,10 @@ case "$cmd" in
   # ── containers: thin docker compose passthroughs ─────────
   # require_env + require_docker before every dc call: compose interpolates ${VAR} for ALL
   # subcommands (down included), and a dead daemon must be named as such, never as a compose error.
-  down)     is_help "${1:-}" && { passthrough_help down    "stop the stack (or one service)";    exit 0; }; require_env; require_docker; dc down    "$@" ;;
+  # down removes the containers, and Docker deletes their logs with them: copy them first (_container-logs.sh).
+  down)     is_help "${1:-}" && { passthrough_help down    "stop the stack (or one service)";    exit 0; }; require_env; require_docker
+            source "$CTL_ROOT/scripts/common/_container-logs.sh"; container_logs_archive "$(compose_project_name)" || true
+            dc down "$@" ;;
   restart)  is_help "${1:-}" && { passthrough_help restart "restart the stack (or one service)"; exit 0; }; require_env; require_docker; dc restart "$@" ;;
   logs)     is_help "${1:-}" && { passthrough_help logs    "tail container logs (-f to follow)"; exit 0; }; require_env; require_docker; dc logs    "$@" ;;
   exec)     is_help "${1:-}" && { print_help exec "Run a command inside a running service container." \

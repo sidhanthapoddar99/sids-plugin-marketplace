@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.33.0
+
+- **Container logs survive a deploy.** Docker deletes a container's log with the container, and `ctl up` recreates every changed service, so a deploy lost the old containers' last lines, often the error that prompted it. `ctl up`, `ctl down` and `ctl clean` now copy each container's log first, to `$LOGS_DIR/containers/<UTC YYYYmmdd-HHMMSS>/<service>.log.gz`, with Docker's timestamps. The helper is `container_logs_archive <project>` in the new template-core file `scripts/common/_container-logs.sh`.
+  - **Every container of the project**, running or stopped, an exited `migrate` too. `ctl up` copies after the build and before the schema one-shots and the `up` recreate anything.
+  - **Only new lines.** A container archived before gives only the lines from its last archived one on, by the timestamp Docker wrote (`containers/.since/<id>`), so a running PostgreSQL is not copied again on every deploy. The read is inclusive: a line can land in two archives, never in none.
+  - **Never fails a deploy.** Each problem is a warning naming what was not kept.
+  - **Retention:** `CONTAINER_LOGS_KEEP_DAYS` in `.env`, empty is 60 days, `0` keeps all. `ctl check` names a value that is not a whole number, because such a value deletes nothing.
+  - `ctl setup env` also creates `logs/deploy/` and `logs/containers/`.
+- **A logs page, `18_logs.md`,** owns the topic: `logs/` against `data/`, `LOGS_DIR` and its `.gitignore`, one `$LOGS_DIR/<kind>/` folder for each kind of log (`dev`, `run`, `deploy`, `containers`, `test_build`, `perf`, `backups`, and `<service>/` for a service that writes files, such as nginx), what each holds, how long it is kept, and the archive. `SKILL.md` has a "Where do logs go" row, and `01_layout.md`, `02_env.md`, `08_ctl.md`, `09_ctl_docker.md` and `10_production.md` point to it.
+
 ## 0.32.1
 
 - **SQLx's history stays in `public`.** SQLx names `_sqlx_migrations` without a schema, and PostgreSQL's default search path puts a schema named like the role first. In a repo whose first migration creates a schema with the role's name, the second run made a new, empty history there and applied every file again, failing at the first one. The `migrate` service's `DATABASE_URL`, and the test database's migration, now end in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first, as Flyway's `defaultSchema=public` did. Checked against the pinned migration image: without the option the second run fails, with it the second run applies nothing. No new image: the option is part of the address. `06_backend.md` says why, and that a Flyway move inserts its rows in `public._sqlx_migrations`.

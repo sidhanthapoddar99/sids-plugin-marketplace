@@ -11,7 +11,8 @@ usage() { print_help "clean" "Tear down the stack and wipe build caches (data/ i
   -h, --help      show this help
 
 Removes: the containers + network, node_modules/ dist/ .next/ per JS app, target/ per Rust app,
-__pycache__, apps/example-tui-go/bin/. Keeps: data/, logs/, the .env.* files, every lockfile.
+__pycache__, apps/example-tui-go/bin/. Keeps: data/, logs/, the .env.* files, every lockfile. The containers' logs are copied to
+logs/containers/ before they go.
 For Rust debug builds and managed Rust dev logs alone, run \`ctl clean rust\`."; }
 
 is_help "${1:-}" && { usage; exit 0; }
@@ -27,6 +28,8 @@ require_env
 rust_dirs=()
 for d in apps/*/ apps/packages/*/; do [[ -f "$d/Cargo.toml" ]] && rust_dirs+=("$d"); done
 (( ${#rust_dirs[@]} == 0 )) || require_tools cargo
+# down removes the containers, and Docker deletes their logs with them: copy them first.
+source "$CTL_ROOT/scripts/common/_container-logs.sh"; container_logs_archive "$(compose_project_name)" || true
 dc down --remove-orphans 2>/dev/null || true
 for d in apps/*/ apps/packages/*/; do
   [[ -f "$d/package.json" ]] && rm -rf "$d/node_modules" "$d/dist" "$d/.next" "$d/.vite"

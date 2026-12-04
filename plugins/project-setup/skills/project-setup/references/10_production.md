@@ -42,7 +42,7 @@ For projects using Rust/WASM, follow `06_backend.md` § Rust and WASM: productio
 
 ## The host
 
-- `BASE_DIR` in `.env` is an absolute path on the host, such as `/DATA/AppData/<Company-Name>/<Project-name>`, so data, logs and backups live outside the checkout and survive a fresh clone (`02_env.md` § Host storage paths).
+- `BASE_DIR` in `.env` is an absolute path on the host, such as `/DATA/AppData/<Company-Name>/<Project-name>`, so data, logs and backups live outside the checkout and survive a fresh clone (`02_env.md` § Host storage paths). Each deploy copies the old containers' logs to `LOGS_DIR/containers/` before it recreates them, kept `CONTAINER_LOGS_KEEP_DAYS` days, 60 by default; `18_logs.md` owns where every kind of log goes and how long it stays.
 - The configured data, log and backup directories exist on the host with the right owner before the first `up`. `ctl setup env` creates them without installing a toolchain, because the server builds its images in Docker and needs no host toolchain. Run it as the deploy user, so that user owns `DATA_DIR`, `LOGS_DIR` and `BACKUP_DIR` themselves; `ctl check` names the `chown` when it does not. Each bind-mounted folder below `DATA_DIR` (`data/postgres`) belongs to its container's UID instead. On SELinux hosts the mount takes `:Z`. Never `chmod 777`.
 - `.env`: `chmod 600`, owned by the deploy user. Never in the image; `COPY .env*` stays in image history forever.
 - TLS terminates at a host proxy in front of the stack (outside this repo); `web` listens on 8080 as a non-root user. `client_max_body_size` and proxy timeouts in `nginx.conf.template`, aligned with the app's `--timeout`. Security headers and compression at the edge (`07_security.md`).
@@ -88,7 +88,7 @@ Walk this before the first public deploy, and again when a new service joins. Th
 - [ ] `/health` and `/ready` exist; compose healthcheck with `start_period`; `depends_on: service_healthy`
 - [ ] graceful shutdown: lifespan cleanup, `stop_grace_period` ≥ graceful timeout
 - [ ] memory and CPU limits on every service; `restart: unless-stopped`
-- [ ] logs to stdout, JSON, level from config, no secrets
+- [ ] logs to stdout, JSON, level from config, no secrets; a service that writes log files writes them to its own `LOGS_DIR/<service>/` (`18_logs.md`)
 - [ ] migrations as a pre-traffic step, one path chosen
 - [ ] `TAG=auto` and `ROLLBACK=off` in the server's `.env`; the server builds every image from source, from a full clone; every built service says `pull_policy: never`
 - [ ] the README's recovery line goes forward, never back: a new commit, or a restore from backup

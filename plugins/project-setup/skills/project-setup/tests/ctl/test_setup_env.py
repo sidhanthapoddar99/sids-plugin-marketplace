@@ -123,7 +123,7 @@ def test_both_entry_points_run_one_env_step(tmp_path: Path) -> None:
         files[name] = values(root)
         dirs = sorted(str(path.relative_to(root)) for top in ("data", "logs") for path in (root / top).rglob("*"))
         assert dirs == ["data/neo4j", "data/postgres", "data/redis", "data/seaweedfs",
-                        "logs/backups", "logs/dev", "logs/run", "logs/test_build"]
+                        "logs/backups", "logs/containers", "logs/deploy", "logs/dev", "logs/run", "logs/test_build"]
     *env_step, last = output["setup-env"]
     assert last.startswith("next: ctl setup installs")
     assert output["setup"][:len(env_step) + 1] == env_step + ["▸ installing toolchains + dependencies"]

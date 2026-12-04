@@ -88,7 +88,7 @@ The env step writes `.env`, its credentials and the storage folders it names. `c
 
 1. It creates `.env` from `.env.template` when `.env` is missing, with mode `600`. Otherwise it rebuilds `.env` in the template's shape and keeps every value, as § Merging `.env` with its template describes.
 2. It generates the blank declared credentials and requires the active ones, as § Secret classes describes.
-3. It resolves the storage paths, as § Host storage paths describes. Then it creates `DATA_DIR/<service>` for each data-core service that `DATA_SVCS` in `template/scripts/common/_lib.sh` lists, `LOGS_DIR/dev`, `LOGS_DIR/run`, `LOGS_DIR/test_build` and `BACKUP_DIR`.
+3. It resolves the storage paths, as § Host storage paths describes. Then it creates `DATA_DIR/<service>` for each data-core service that `DATA_SVCS` in `template/scripts/common/_lib.sh` lists, `LOGS_DIR/dev`, `LOGS_DIR/run`, `LOGS_DIR/deploy`, `LOGS_DIR/containers`, `LOGS_DIR/test_build` and `BACKUP_DIR` (`18_logs.md`).
 
 The step installs nothing, so it runs before the versions are resolved, and on a server, which builds its images in Docker and needs no host toolchain. A rerun adds only what is missing: keys the template gained, blank declared credentials and storage folders. It changes or removes no value without a yes, so a rerun is safe on any checkout. The storage folders belong to this step because `.env` names them and creating them installs nothing. Docker would otherwise create a missing bind-mount source owned by root.
 
@@ -142,12 +142,14 @@ BASE_DIR=.
 
 DATA_DIR=${BASE_DIR}/data
 
-# Logs and backups
+# Logs and backups. Each kind of log has its own folder under LOGS_DIR (references/18_logs.md).
 LOGS_DIR=${BASE_DIR}/logs
 BACKUP_DIR=${LOGS_DIR}/backups
+# Days to keep the container logs ctl up, down and clean copy to LOGS_DIR/containers. Empty: 60. 0: keep all
+CONTAINER_LOGS_KEEP_DAYS=
 ```
 
-`DATA_DIR` holds actual data: the engine bind mounts (`${DATA_DIR}/postgres` …), datasets and uploads. `LOGS_DIR` holds produced state: dev logs in `dev/`, process records in `run/`, deploy transcripts in `deploy/` and frozen builds in `test_build/`. `ctl db backup` writes `BACKUP_DIR/<timestamp>/`.
+`DATA_DIR` holds actual data: the engine bind mounts (`${DATA_DIR}/postgres` …), datasets and uploads. `LOGS_DIR` holds everything else `ctl` and the stack produce, one folder per kind of log, and `CONTAINER_LOGS_KEEP_DAYS` sets how long the container log archive is kept. `18_logs.md` owns both. `ctl db backup` writes `BACKUP_DIR/<timestamp>/`.
 
 Set the root by these rules:
 

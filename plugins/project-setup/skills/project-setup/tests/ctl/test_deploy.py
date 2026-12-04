@@ -234,7 +234,7 @@ def test_retention_keeps_the_newest_deploy_tags_and_spares_local_tags_used_image
     assert sorted(removed(tmp_path)) == ["example/api:t1", "example/api:t3"]
     assert "kept example/api:t2: a container uses it" in result.stdout
     assert "image retention: removed example/api:t3 example/api:t1" in result.stdout
-    listed = {args[-1] for args in calls(tmp_path, "ls")}
+    listed = {args[-1] for args in calls(tmp_path, "ls") if args[:2] == ["image", "ls"]}
     assert listed == {"example/api", "example/web"}
 
 

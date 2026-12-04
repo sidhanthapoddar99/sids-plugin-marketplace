@@ -366,3 +366,21 @@ def test_check_names_a_rust_debug_level_cargo_would_refuse(tmp_path: Path, local
     else:
         assert result.returncode != 0
         assert failure in result.stderr
+
+
+@pytest.mark.parametrize(("keep", "failure"), [
+    ("", None), ("60", None), ("0", None),
+    ("sixty", "CONTAINER_LOGS_KEEP_DAYS=sixty is not a whole number of days"),
+    ("-5", "CONTAINER_LOGS_KEEP_DAYS=-5 is not a whole number of days"),
+], ids=["empty", "days", "keep-all", "word", "negative"])
+def test_check_names_a_container_log_retention_that_is_no_whole_number(
+    tmp_path: Path, keep: str, failure: str | None
+) -> None:
+    root = tmp_path / "repo"
+    scaffold_check(root, "API_PORT=8000\n" + STORAGE + "CONTAINER_LOGS_KEEP_DAYS=\n")
+    result = run_check(root, STORAGE + f"CONTAINER_LOGS_KEEP_DAYS={keep}\n")
+    if failure is None:
+        assert result.returncode == 0, result.stdout + result.stderr
+    else:
+        assert result.returncode != 0
+        assert failure in result.stderr
