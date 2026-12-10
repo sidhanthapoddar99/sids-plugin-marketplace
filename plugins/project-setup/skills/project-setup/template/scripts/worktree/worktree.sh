@@ -111,7 +111,6 @@ wt_create() {
     || die "git could not put slot-$n on branch $name; the slot stays free"
   [[ $(wt_current_branch "$slot") == "$name" ]] || die "slot-$n is not on branch $name after the switch; check it by hand"
   wt_env_install "$n"
-  wt_drop_old_links
   ok "worktree $name is in slot-$n$origin" >&2
   (( ! new )) || say "· a new slot builds from cold once: run ctl setup in .worktrees/slot-$n to install its dependencies" >&2
   wt_auto_trim
@@ -142,7 +141,6 @@ wt_remove() {
   wt_refuse_busy "$n" "$name"
   wt_detach "$slot" || die "git could not detach slot-$n; nothing else changed"
   [[ -z $(wt_current_branch "$slot") ]] || die "slot-$n is still on a branch after detaching; check it by hand"
-  wt_drop_old_links
   ok "freed slot-$n: it keeps its builds, and branch $name is kept"
   wt_auto_trim
 }
@@ -185,7 +183,6 @@ wt_list() {
   (( ${#WT_SLOTS[@]} == 0 )) || say "main tree: $WT_MAIN"
   (( ${#WT_OTHER[@]} == 0 )) || say "· other worktrees under .worktrees/, not slots: ${WT_OTHER[*]}"
   (( ${#WT_OUTSIDE[@]} == 0 )) || warn "worktrees outside .worktrees/, which this repo's rules do not allow: ${WT_OUTSIDE[*]}"
-  (( ${#WT_OLD_LINKS[@]} == 0 )) || say "· name links an older ctl made, which the next create, remove or trim removes: ${WT_OLD_LINKS[*]#"$WT_DIR"/}"
   (( ${#WT_PROBLEMS[@]} )) || return 0
   err "the slots are not in a state ctl worktree knows; create, remove and trim refuse until each is fixed:"
   for problem in "${WT_PROBLEMS[@]}"; do printf '  - %s\n' "$problem" >&2; done
@@ -205,7 +202,6 @@ wt_trim_command() {
   [[ $days =~ ^[1-9][0-9]{0,4}$ ]] || die "--days wants a whole number of days, 1 or more (got: $days)"
   wt_lock; wt_pool_load; wt_pool_check
   wt_trim "$days" "$dry"
-  (( dry )) || wt_drop_old_links
 }
 
 sub=${1:-}; shift || true

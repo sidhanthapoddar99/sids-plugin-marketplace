@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.1
+
+- **The old worktree name-link clean-up is gone.** An older `ctl` named each slot with a link, `.worktrees/<branch> -> slot-<n>`, and `ctl worktree create`, `remove` and `trim` deleted any such link they found, while `list` named it. Every repo has long since dropped those links, so the clean-up only cost a walk of `.worktrees/` on every command. Removed from `scripts/worktree/_pool.sh` (`WT_OLD_LINKS`, `wt_drop_old_links`) and `scripts/worktree/worktree.sh` (the calls and the `list` notice), with its test in `tests/ctl/worktree.test.ts` and its paragraph in `13_worktree.md`. A link left over now just sits in `.worktrees/`, which no command reads; delete it by hand.
+
 ## 0.33.0
 
 - **Container logs survive a deploy.** Docker deletes a container's log with the container, and `ctl up` recreates every changed service, so a deploy lost the old containers' last lines, often the error that prompted it. `ctl up`, `ctl down` and `ctl clean` now copy each container's log first, to `$LOGS_DIR/containers/<UTC YYYYmmdd-HHMMSS>/<service>.log.gz`, with Docker's timestamps. The helper is `container_logs_archive <project>` in the new template-core file `scripts/common/_container-logs.sh`.

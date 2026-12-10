@@ -85,11 +85,11 @@ wt_lock() {
 
 # wt_pool_load — read the pool. Sets WT_SLOTS (the slot numbers, ascending), WT_SLOT_BRANCH[n] (empty
 # when free), WT_BRANCH_SLOT[branch]=n, WT_OTHER (other worktrees under .worktrees/), WT_OUTSIDE
-# (worktrees outside .worktrees/), WT_OLD_LINKS (name links an older ctl made) and WT_PROBLEMS (each
-# way the pool differs from the rules at the top of this file).
+# (worktrees outside .worktrees/) and WT_PROBLEMS (each way the pool differs from the rules at the
+# top of this file).
 wt_pool_load() {
-  local i path n links
-  WT_SLOTS=() WT_OTHER=() WT_OUTSIDE=() WT_OLD_LINKS=() WT_PROBLEMS=()
+  local i path n
+  WT_SLOTS=() WT_OTHER=() WT_OUTSIDE=() WT_PROBLEMS=()
   declare -gA WT_SLOT_BRANCH=() WT_BRANCH_SLOT=()
   wt_worktrees "$WT_MAIN" || die "git could not list the worktrees of $WT_MAIN"
   for i in "${!WT_LIST_PATH[@]}"; do
@@ -109,29 +109,7 @@ wt_pool_load() {
     n=${path##*/slot-}
     [[ $n =~ ^[1-9][0-9]*$ && -v WT_SLOT_BRANCH[$n] ]] || WT_PROBLEMS+=(".worktrees/${path##*/} exists, but git does not list it as a slot")
   done
-  [[ -d $WT_DIR ]] || return 0
-  # An older ctl named each slot with a link, .worktrees/<branch> → ../…/slot-<n>. Git now holds that
-  # record, so such a link only repeats it; wt_drop_old_links removes it. Other links are left alone.
-  # A worktree folder is never walked into, so a big slot costs nothing here.
-  links=$(find "$WT_DIR" -mindepth 1 \( -type d -exec test -e '{}/.git' \; -prune \) -o -type l -print0 | tr '\0' '\n') \
-    || die "find could not read all of $WT_DIR"
-  while IFS= read -r path; do
-    [[ -n $path && $(readlink -- "$path") =~ ^(\.\./)*slot-[1-9][0-9]*$ ]] && WT_OLD_LINKS+=("$path")
-  done <<< "$links"
   return 0
-}
-
-# wt_drop_old_links — remove the name links an older ctl made, and the folders they leave empty.
-# Call it holding the pool lock, once the command has done its work, so a refusal changes nothing.
-wt_drop_old_links() {
-  local link dir
-  for link in ${WT_OLD_LINKS[@]+"${WT_OLD_LINKS[@]}"}; do
-    rm -f -- "$link" || continue
-    say "· removed .worktrees/${link#"$WT_DIR"/}, a name link an older ctl made; git's worktree list names each slot's branch" >&2
-    dir=$(dirname -- "$link")
-    while [[ $dir != "$WT_DIR" ]] && rmdir -- "$dir" 2>/dev/null; do dir=$(dirname -- "$dir"); done
-  done
-  WT_OLD_LINKS=()
 }
 
 # wt_pool_check — stop, changing nothing, when the pool differs from the rules

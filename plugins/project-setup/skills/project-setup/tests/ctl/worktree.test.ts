@@ -217,24 +217,6 @@ test('a slot folder git does not list is reported, and nothing changes', () => {
   expect(wt(['list']).code).toBe(1);
 });
 
-test('a name link an older ctl made is named by list and removed by the next create; other links stay', () => {
-  ok(['create', 'feat/login']);
-  mkdirSync(W('feat'));
-  symlinkSync('../slot-1', W('feat/login'));
-  symlinkSync('../../elsewhere', W('mine'));
-  expect(ok(['list']).out).toContain('name links an older ctl made, which the next create, remove or trim removes: feat/login');
-  // A refused command changes nothing, the old link included.
-  expect(refused(['create', 'bad..name'])).toContain('is not a usable worktree name');
-  f.put('.env', mainEnv().replace('WORKTREE_SLOTS=\n', 'WORKTREE_SLOTS=1\n'));
-  expect(refused(['create', 'other'])).toContain('every slot is in use');
-  expect(lstatSync(W('feat/login')).isSymbolicLink()).toBe(true);
-  f.put('.env', mainEnv());
-  const run = ok(['create', 'other']);
-  expect(run.err).toContain('removed .worktrees/feat/login, a name link an older ctl made');
-  expect(existsSync(W('feat'))).toBe(false);
-  expect(lstatSync(W('mine')).isSymbolicLink()).toBe(true);
-});
-
 test("a branch whose work is in the main tree's HEAD counts as merged, even when rebased in; later work does not", () => {
   ok(['create', 'foo']);
   writeFileSync(W('slot-1/README.md'), 'feature\n');

@@ -52,7 +52,7 @@ Pull before `create`, because `create` starts a new branch from the main tree's 
 | Command | Does | Refuses, and changes nothing, when |
 |---|---|---|
 | `ctl worktree create <name> [--from <ref>]` | Takes the lowest free slot, or adds one up to `WORKTREE_SLOTS`. Puts it on branch `<name>`: the existing branch, or a new one from `<ref>`, by default the main tree's HEAD. Prints the slot's path, the one to work in. On a slot's first use, writes its `.env` (§ A slot's `.env`). | The name is no valid branch name. `--from` names an existing branch. The branch is checked out elsewhere. The lowest free slot has changes or is busy. Every slot is taken. The slot's `.env` cannot be made safe. Git does not ignore `.worktrees/`. |
-| `ctl worktree list` | Shows each slot: its branch or `free`, clean or dirty, merged into the main tree or not, the size of its builds, and its last checkout or commit. Warns about a worktree outside `.worktrees/`, and names any link an older `ctl` made (§ The pool's one record). | Never refuses. It exits 1 when the pool breaks the state rule below. |
+| `ctl worktree list` | Shows each slot: its branch or `free`, clean or dirty, merged into the main tree or not, the size of its builds, and its last checkout or commit. Warns about a worktree outside `.worktrees/`. | Never refuses. It exits 1 when the pool breaks the state rule below. |
 | `ctl worktree remove <name>` | Detaches the HEAD of the slot that holds branch `<name>`, so the slot is free. Keeps the branch, the slot and its builds. | The worktree has uncommitted changes or untracked files git does not ignore. The branch's work is not in the main tree's HEAD. The slot is busy. |
 | `ctl worktree trim [--days N] [--dry-run]` | In every slot, deletes Cargo outputs that no build used for N days (§ The trim). `--dry-run` only counts. | Never refuses a slot. It skips a slot where a process `ctl` started or a gate still runs, and a profile Cargo is building in, and names each. |
 
@@ -82,8 +82,6 @@ A slot's path never changes, so a branch that moves into a slot reuses everythin
 Git's worktree list already says which branch each slot holds, so it is the pool's only record. You work in `.worktrees/slot-<n>`, the path `create` prints, and `ctl worktree list` shows which branch is where. A second record, such as a link named after each branch, would only repeat that fact, and two records of one fact can disagree.
 
 The pool's state rule: every `slot-<n>` folder is a worktree git lists. Every command reads the whole pool first. When it finds anything else, it names each problem and changes nothing, because a guess could put work on the wrong branch. So never move, delete or `git worktree remove` a slot. Switch a slot's branch through `ctl worktree`, so the slot stays free or taken as the pool expects.
-
-An older `ctl` named each slot with a link, `.worktrees/<branch> -> slot-<n>`. A `create`, `remove` or `trim` that succeeds deletes such a link, and the folders it leaves empty, and says so; one that refuses changes nothing. `list` names it. A link that points anywhere else is left alone.
 
 ## The physical path
 
