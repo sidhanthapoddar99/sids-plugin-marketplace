@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.0
+
+- **SQLx is the only migration runner.** The template and its reference pages no longer mention Flyway. The rule that let a project keep Flyway is gone from `06_backend.md`, with the steps for moving one to SQLx; those stay in the 0.24.0 entry below. `10_production.md`, `03_test-speed-and-resources.md` and the template's comments follow.
+- **`ctl check` accepts no rename of an applied migration.** It allowed one, `V<n>__<name>.sql` to `<n>_<name>.sql` with the same bytes, for the move from Flyway. A project that has not merged that move yet should merge it before it takes this version's `scripts/config/check.sh`.
+
 ## 0.33.1
 
 - **The old worktree name-link clean-up is gone.** An older `ctl` named each slot with a link, `.worktrees/<branch> -> slot-<n>`, and `ctl worktree create`, `remove` and `trim` deleted any such link they found, while `list` named it. Every repo has long since dropped those links, so the clean-up only cost a walk of `.worktrees/` on every command. Removed from `scripts/worktree/_pool.sh` (`WT_OLD_LINKS`, `wt_drop_old_links`) and `scripts/worktree/worktree.sh` (the calls and the `list` notice), with its test in `tests/ctl/worktree.test.ts` and its paragraph in `13_worktree.md`. A link left over now just sits in `.worktrees/`, which no command reads; delete it by hand.

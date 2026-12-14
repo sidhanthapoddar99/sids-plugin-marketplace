@@ -87,8 +87,7 @@ deploy's image retention lists it. The container runs as the user running `ctl` 
 `ctl` runs as root it runs as `65532`, never as root. Because the files come from the checkout, a
 deploy (`TAG=auto` or a pinned tag) refuses to start when the checkout's files under
 `MIGRATION_PATHS` are not the deployed commit's, an ignored file in the migrations folder included
-(`10_production.md`). A project that keeps Flyway, or another runner, changes the `migrate` service
-and `scripts/db/migrate.sh` to run it.
+(`10_production.md`).
 
 Migrations run in a one-shot Docker container, the `migrate` service, once PostgreSQL is healthy.
 `ctl up` runs it before any application starts, and the applications wait for it to exit 0, so a
@@ -105,7 +104,8 @@ changes. Applied migrations are immutable: SQLx stores a hash of each applied fi
 database whose file changed, so a correction is a new forward migration. There is no down migration
 and no clean; `ctl db migrate down` refuses.
 
-SQLx checks less than Flyway did, so `ctl check` carries the rest as static rules (`08_ctl.md`
+SQLx knows nothing of the default branch and applies a late file without a word, so `ctl check`
+carries these static rules (`08_ctl.md`
 § `ctl check` — the repo contract): each file is named `<version>_<description>.sql` with a version no other file has, a
 file on the default branch is never changed or deleted, and a new file sorts after every file on the
 default branch. The last rule stands in for an out-of-order guard: SQLx applies any pending file
@@ -128,12 +128,12 @@ SQLx names its history table, `_sqlx_migrations`, without a schema, so PostgreSQ
 decides where it lives. The default path is `"$user", public`: once a migration creates a schema with
 the role's name, the next run creates a second, empty history in that schema and applies every file
 again. The `migrate` service's `DATABASE_URL`, and the test database's migration with it, therefore
-ends in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first, as Flyway's
-`defaultSchema=public` did. Keep that option on any URL that runs migrations. It is percent-encoded,
+ends in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first.
+Keep that option on any URL that runs migrations. It is percent-encoded,
 so compose never reads `$user` as a variable.
 
-SQLx's checksum is a SHA-384 of the file's bytes, line endings included, where Flyway's ignored
-them. `apps/database/postgres/migrations/.gitattributes` holds `*.sql text eol=lf`, so a checkout
+SQLx's checksum is a SHA-384 of the file's bytes, line endings included.
+`apps/database/postgres/migrations/.gitattributes` holds `*.sql text eol=lf`, so a checkout
 with `core.autocrlf` cannot hand the database a file that hashes differently.
 
 Put required extensions and schema initialization in the first migration so a fresh database has
@@ -147,18 +147,6 @@ repeated application, pending changes, checksum mismatch and failure rollback ag
 storage. Version records stay inside the database; SQL migration files stay in Git. Do not stamp an
 existing nonempty database as current without an explicit adoption plan. Reset only when the user
 authorizes it.
-
-A project whose databases Flyway already migrated may keep Flyway: record it in the brief's schema
-owner row (`11_conventions.md` § The agent brief), and keep its Flyway runner, its `migrate.sh` and
-the Flyway form of the `ctl check` migrations rule, because this template's rule refuses a
-`V<version>__<name>.sql` file. Moving such a project to SQLx is its own one-time step on each
-database, and the template ships no command for it. The files keep their version and their bytes,
-`V<version>__<name>.sql` becoming `<version>_<name>.sql`, which `ctl check` accepts as the one
-allowed deletion. Each version Flyway applied gets its row in `_sqlx_migrations`, with SQLx's
-checksum of the file, before the first `sqlx migrate run`; without those rows SQLx applies every
-file again. Flyway kept its own history in the schema its `defaultSchema` or `schemas` setting named.
-The SQLx rows go in `public._sqlx_migrations`, where the pinned search path above looks for them. `ctl db migrate status` and `check` create an empty `_sqlx_migrations` when it is
-missing, so the step must accept an empty table.
 
 SQLx does not manage every storage service. Neo4j constraints use the declared `neo4j-init` service;
 Redis uses its config file. The apps' S3 bucket is created by the `seaweedfs-init` one-shot

@@ -252,11 +252,11 @@ def test_a_no_transaction_file_runs_create_index_concurrently(db: Database) -> N
     assert db.sql("SELECT count(*) FROM pg_indexes WHERE indexname = 'a_id'") == "1"
 
 
-def test_a_flyway_file_name_is_refused_and_nothing_runs(db: Database) -> None:
-    db.put("V1__start.sql", "CREATE TABLE e (id int);\n")
+def test_a_file_name_without_a_version_is_refused_and_nothing_runs(db: Database) -> None:
+    db.put("first_start.sql", "CREATE TABLE e (id int);\n")
     result = db.migrate("run")
     assert result.returncode != 0
-    assert "V1__start.sql" in result.stdout
+    assert "first_start.sql" in result.stdout
     assert db.sql("SELECT to_regclass('e') IS NULL") == "t"
 
 

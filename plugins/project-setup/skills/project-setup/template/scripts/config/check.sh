@@ -46,9 +46,8 @@ Rules
             (data/tasks/<date>-…), unless AGENTS.md records 'doc-pointer <path>' as an exception
   migrations every file in apps/database/postgres/migrations is named <version>_<description>.sql,
             with a version no other file has · no file that is on the default branch is changed or
-            deleted, in commits or in the working tree, except V<n>__<name>.sql renamed to
-            <n>_<name>.sql with the same bytes · a file the default branch does not have sorts
-            after every file it has
+            deleted, in commits or in the working tree · a file the default branch does not have
+            sorts after every file it has
   releases  each .github/workflows/release-*.yml names, in its env, a PART that VERSION_PARTS knows
             and a RELEASE kind (npm crate pypi image files desktop), with no <placeholder> left in its env ·
             every action in .github/workflows/ is pinned to a full commit, because a tag can be moved
@@ -278,9 +277,7 @@ step "migrations"
 # with a version of its own, and a file on the default branch, which some database has applied, is
 # never edited or deleted: a change is a new migration. SQLx also applies a pending file whatever its
 # version, so a new file must sort after every file on the default branch; otherwise a database that
-# applied the newer one runs the older one late, in an order no other database saw. One deletion is
-# allowed: V<version>__<name>.sql renamed to <version>_<name>.sql with the same bytes, which is how
-# a project moves from Flyway to SQLx; SQLx reads the same version from the new name.
+# applied the newer one runs the older one late, in an order no other database saw.
 MIGRATIONS=apps/database/postgres/migrations
 if [[ ! -d $MIGRATIONS ]]; then say "  no $MIGRATIONS — nothing to compare"
 else
@@ -307,18 +304,11 @@ else
     default=$(wt_default_branch .)
     if ! base=$(git merge-base HEAD "$default" 2>/dev/null); then say "  no $default branch yet — nothing to compare"
     else
-      compared=1; declare -A renamed=()
+      compared=1
       while IFS=$'\t' read -r status path; do
         # Only a .sql file directly in the folder is a migration; SQLx reads nothing else, so a README
         # or a note beside the migrations may change like any other file.
         [[ ${path%/*} == "$MIGRATIONS" && $path == *.sql ]] || continue
-        name=${path##*/}
-        if [[ $status == D* && $name =~ ^V([0-9]+)__(.+\.sql)$ ]]; then
-          sqlx_name="${BASH_REMATCH[1]}_${BASH_REMATCH[2]}"
-          if [[ -f $MIGRATIONS/$sqlx_name ]] && cmp -s <(git show "$base:$path") "$MIGRATIONS/$sqlx_name"; then
-            renamed[$sqlx_name]=1; continue
-          fi
-        fi
         if [[ $status == [MD]* ]]; then fail "$path is on $default, so a database may have applied it — restore it and add a new migration"; fi
       done < <(git diff --name-status --no-renames "$base" -- "$MIGRATIONS")
       # The newest version on the default branch's tip, not the merge base, because a file merged
@@ -330,7 +320,7 @@ else
       done < <(git ls-tree -r --name-only "$default" -- "$MIGRATIONS" | grep -E "^$MIGRATIONS/[^/]+\\.sql$")
       for version in "${!migration_versions[@]}"; do
         name=${migration_versions[$version]}
-        [[ -n ${on_default[$name]:-} || -n ${renamed[$name]:-} ]] && continue
+        [[ -n ${on_default[$name]:-} ]] && continue
         (( version > latest )) || fail "$MIGRATIONS/$name is new but sorts before $latest, the newest migration on $default — create it again with ctl db migrate new; a dev database that already applied version $version keeps its row and fails until that version is removed from _sqlx_migrations and its changes undone"
       done
     fi

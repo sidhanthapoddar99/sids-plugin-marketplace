@@ -267,7 +267,7 @@ services:
     user: ${MIGRATE_USER:?ctl sets it to the user running ctl; run ctl check}   # reads what that user can read
     # search_path puts public first, so sqlx's unqualified _sqlx_migrations stays in public even after a
     # migration creates a schema named like the role ("$user" comes first by default; a second, empty
-    # history there would re-apply every file). Flyway's defaultSchema=public did the same.
+    # history there would re-apply every file).
     environment:                                # sqlx migrate run applies the pending files, then exits
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?options=-c%20search_path%3Dpublic%2C%22%24user%22
     volumes:                                    # a missing folder is an error, never an empty one that migrates nothing
