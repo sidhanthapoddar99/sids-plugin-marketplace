@@ -67,7 +67,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/sidhanthapoddar99/fastgate.git",
-        "path": "skills"
+        "path": "plugins/fastgate"
       },
       "policy": {
         "installation": "AVAILABLE",
