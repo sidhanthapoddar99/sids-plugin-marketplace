@@ -6,7 +6,7 @@ A community-friendly plugin marketplace, maintained by Sid. It ships to Claude C
 
 A marketplace is a catalogue of plugins that users can install with one command. **This** marketplace serves three purposes:
 
-1. **Distribute Sid's in-house plugins** — `project-setup` (personal project / monorepo conventions) is kept in this repo under `plugins/`. `agent-ks` and `uvenv` are listed here and live in their own repos.
+1. **Distribute Sid's in-house plugins** — `project-setup` (personal project / monorepo conventions) is kept in this repo under `plugins/`. `agent-ks`, `uvenv` and `fastgate` are listed here and live in their own repos.
 2. **Curate community plugins** — once submissions land, third-party plugins are listed alongside the in-house ones. Users get a single `add` command for everything in the catalogue.
 3. **Carry a short reference doc set** — `documentation/` is a ten-file reference on how plugins, marketplaces and skills work across Claude Code, Codex, Hermes and OpenCode. Written in simple technical English for humans and AI agents alike.
 
@@ -31,6 +31,7 @@ Then install whichever plugins you want:
 /plugin install instruction-writing@sids-plugin-marketplace
 /plugin install agent-ks@sids-plugin-marketplace
 /plugin install uvenv@sids-plugin-marketplace
+/plugin install fastgate@sids-plugin-marketplace
 ```
 
 The `@sids-plugin-marketplace` suffix is optional if no other registered marketplace ships a plugin of the same name.
@@ -51,12 +52,13 @@ codex plugin add project-setup@sids-plugin-marketplace
 codex plugin add instruction-writing@sids-plugin-marketplace
 codex plugin add agent-ks@sids-plugin-marketplace
 codex plugin add uvenv@sids-plugin-marketplace
+codex plugin add fastgate@sids-plugin-marketplace
 ```
 
 Start a new thread after installing — that is when Codex picks up new skills.
 
-All four plugins are listed for Codex. `project-setup` and `instruction-writing` live in this repo and have their
-own `.codex-plugin/plugin.json`. `agent-ks` and `uvenv` live in their own repos, so
+All five plugins are listed for Codex. `project-setup` and `instruction-writing` live in this repo and have their
+own `.codex-plugin/plugin.json`. `agent-ks`, `uvenv` and `fastgate` live in their own repos, so
 their Codex entries point at those repos and carry the display name inline.
 
 Requires Codex CLI 0.147 or later. Check with `codex --version`.
@@ -71,6 +73,7 @@ Requires Codex CLI 0.147 or later. Check with `codex --version`.
 | [`instruction-writing`](plugins/instruction-writing) | How to write instruction files for AI agents: CLAUDE.md, AGENTS.md, rules files, SKILL.md bodies, references, briefs. Ten rules with their reasons, a review rubric, before-and-after examples. | Released (v0.1.1) |
 | `uvenv` ([repo](https://github.com/sidhanthapoddar99/uvenv)) | Operating manual for `uvenv` — bash/zsh wrapper around mise + uv that gives conda-style named global Python venvs you can activate from anywhere | Released (v0.3.0) |
 | `agent-ks` ([repo](https://github.com/sidhanthapoddar99/agent-knowledge-system)) | Operating manual for the agent-knowledge-system framework — docs, issues, artifacts skills, the `agent-ks` CLI dispatcher, scaffolding commands. Formerly `documentation-guide` | Released (v0.6.0) |
+| `fastgate` ([repo](https://github.com/sidhanthapoddar99/fastgate)) | Set up, run and read fastgate, which runs only the tests, lint and type checks a change needs and shares one machine fairly between coding agents. One skill with a setup guide and templates for common project shapes. | Released (v0.1.0) |
 
 ---
 

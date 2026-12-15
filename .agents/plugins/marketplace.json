@@ -61,6 +61,23 @@
         "displayName": "uvenv",
         "shortDescription": "Conda-style named Python venvs on top of mise and uv"
       }
+    },
+    {
+      "name": "fastgate",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/sidhanthapoddar99/fastgate.git",
+        "path": "skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools",
+      "interface": {
+        "displayName": "fastgate",
+        "shortDescription": "Run only the tests, lint and type checks a change needs"
+      }
     }
   ]
 }

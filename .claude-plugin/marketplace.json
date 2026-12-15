@@ -114,6 +114,37 @@
         "conda-style",
         "named-venvs"
       ]
+    },
+    {
+      "name": "fastgate",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/sidhanthapoddar99/fastgate.git",
+        "path": "skills"
+      },
+      "description": "Set up, run and read fastgate, which runs only the tests, lint and type checks a change needs, and shares one machine fairly between coding agents. One skill with a setup guide and templates for common project shapes.",
+      "homepage": "https://github.com/sidhanthapoddar99/fastgate",
+      "repository": "https://github.com/sidhanthapoddar99/fastgate",
+      "author": {
+        "name": "Sidhantha Poddar",
+        "url": "https://github.com/sidhanthapoddar99"
+      },
+      "license": "MIT",
+      "category": "testing",
+      "tags": [
+        "testing",
+        "ci",
+        "lint",
+        "typecheck",
+        "agents"
+      ],
+      "keywords": [
+        "fastgate",
+        "testing",
+        "monorepo",
+        "worktrees",
+        "agents"
+      ]
     }
   ]
 }

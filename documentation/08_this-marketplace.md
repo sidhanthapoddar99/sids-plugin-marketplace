@@ -95,7 +95,7 @@ The official OpenAI marketplace uses this pattern. Its remote entries carry `int
 
 ## 4. Which plugin reaches which host
 
-All four plugins reach both hosts.
+All five plugins reach both hosts.
 
 | Plugin | Lives in | Claude source | Codex source | Codex manifest |
 |---|---|---|---|---|
@@ -103,6 +103,7 @@ All four plugins reach both hosts.
 | `instruction-writing` | this repo | relative path | `local` | `plugins/instruction-writing/.codex-plugin/plugin.json` |
 | `agent-ks` | `sidhanthapoddar99/agent-knowledge-system` | `git-subdir` | `url` with `path` | inline on the catalogue entry, then the remote repo's `.claude-plugin/plugin.json` at install |
 | `uvenv` | `sidhanthapoddar99/uvenv` | `git-subdir` | `url` with `path` | same |
+| `fastgate` | `sidhanthapoddar99/fastgate`, folder `skills/` | `git-subdir` | `url` with `path` | the repo's own `skills/.codex-plugin/plugin.json` |
 
 Codex looks for a manifest at `.codex-plugin/plugin.json`, then `.claude-plugin/plugin.json`, then `.cursor-plugin/plugin.json`. So a remote plugin with only a Claude manifest still installs on Codex. See [04_codex.md](04_codex.md).
 
