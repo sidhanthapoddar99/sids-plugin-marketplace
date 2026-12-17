@@ -8,7 +8,7 @@ Versions move once, when a branch lands on the default branch, and `ctl merge` m
 
 ## Numbering
 
-A version is `<major>.<minor>.<patch>`, written bare in its manifest and shown to people as `v<major>.<minor>.<patch>`, because npm, Cargo and Python tooling refuse a leading `v`.
+A version is `<major>.<minor>.<patch>`, written bare in its manifest and shown to people as `v<major>.<minor>.<patch>`, because npm, Cargo and Python tooling refuse a leading `v`. The product's release tag is `v<major>.<minor>.<patch>` too (`project-release/references/08_changelog-and-notes.md` § The tag).
 
 | Part | Goes up when an update | Example |
 |---|---|---|
@@ -29,7 +29,7 @@ The one way work reaches the default branch. In the worktree that holds `<branch
 3. runs one gate, `ctl gate --delta <default branch>`, on the merged tree, with `CTL_MERGE=1` in its environment. A red gate stops the run. A gate that exits 3 stops it too, because a check could not run and proved nothing; the message says what the gate is missing. Either way nothing lands;
 4. fast-forwards the main tree's default branch to `<branch>`, and creates the tag of each part whose version is a git tag. Every other part's tag is made by its release workflow after it publishes (`project-release/references/01_releases.md`).
 
-It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` prints the plan and the versions it would set.
+It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` prints the plan and the versions it would set. In a repo with release workflows, its last lines name the release pull request the work lands through, because a release is never pushed straight to the default branch (`project-release/references/08_changelog-and-notes.md`).
 
 Why one command instead of steps in `AGENTS.md`:
 
@@ -91,7 +91,7 @@ A version becomes a release when it leaves the repo: a registry has it, or a Git
 
 ## What each release records
 
-- A changelog or version log entry per new version: what changed for people, and, for a speed or size change, the measured number with the commit that measured it. Write it in the docs repo or `CHANGELOG.md`, as the brief records. `ctl merge` prints the reminder after a version moves.
+- A changelog entry per new version: what changed for people, and, for a speed or size change, the measured number with the commit that measured it. A released part writes it in `CHANGELOG.md` in the shape `project-release/references/08_changelog-and-notes.md` sets, because its GitHub Release is copied from it. A part that only deploys may keep a version log in the docs repo instead, as the brief records. `ctl merge` prints the reminder after a version moves.
 - A tooling change that ships no version, such as gate speed or build disk use, gets its own entry in the same log, so the effort is visible.
 - A released version never changes meaning: its ledger entries, fixtures and tags stay as they were released.
 

@@ -19,7 +19,7 @@ A repo meets the pages in this order. Each stage adds to the one before and repl
 | Prototype | the template copy, the four-rung gate, `ctl dev` | `00`–`09`, `11`; `project-testing` `01`–`02` |
 | Parallel work | worktrees on warm slots, gate receipts, `ctl merge` | `13`, `15`; `project-testing` `03` |
 | First deploy | the production checklist, the security review, the `audit` and `build` rungs | `10`, `07`, `12`; `project-testing` `04` |
-| Production line | versions set at merge, a version log, release builds that are small and fast, CI and publishing on GitHub | `15`, `16`; `project-release` `01`–`06` |
+| Production line | versions set at merge, a version log, release builds that are small and fast, CI and publishing on GitHub | `15`, `16`; `project-release` `01`–`08` |
 
 The process lives in `ctl`, not in the brief. When a habit keeps coming back, such as a gate run three times or a version raised in every commit, the fix is a `ctl` step or a `ctl check` rule, because a rule an agent must remember drifts and a rule `ctl` runs does not.
 

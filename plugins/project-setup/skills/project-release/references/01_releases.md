@@ -1,10 +1,10 @@
 # Releases — versions, tags and what CI publishes
 
-This page owns what counts as a release, who makes a tag, how a project adds a workflow, and what `ctl release status` shows. How a version is numbered and moved at merge is `project-setup/references/15_releases.md`. Each kind of release has its own page: packages `03`, binaries and the curl installer `04`, images `05`, desktop apps `07`.
+This page owns what counts as a release, who makes a tag, how a project adds a workflow, and what `ctl release status` shows. How a version is numbered and moved at merge is `project-setup/references/15_releases.md`. Each kind of release has its own page: packages `03`, binaries and the curl installer `04`, images `05`, desktop apps `07`. What a release says, its changelog, its notes and its pull request, is `08_changelog-and-notes.md`.
 
 ## The rule in one line
 
-`ctl merge` sets a version, a person pushes the default branch, the gate passes in CI, and a release workflow publishes each part whose version is new. Only then does it create the part's git tag and its GitHub Release. So a tag always names something people can get.
+`ctl merge` sets a version, the release pull request merges into the default branch, the gate passes in CI, and a release workflow publishes each part whose version is new. Only then does it create the part's git tag and its GitHub Release. So a tag always names something people can get.
 
 ## Versions, tags and releases
 
@@ -12,14 +12,14 @@ This page owns what counts as a release, who makes a tag, how a project adds a w
 |---|---|---|
 | version | the number in a part's manifest, moved when work lands (`project-setup/references/15_releases.md`) | `ctl merge` |
 | release | a version that leaves the repo: in a registry, or as files on a GitHub Release | a release workflow |
-| tag | the git tag of a release: `<part>/v<x.y.z>`, or `<prefix><x.y.z>` for a `tag:` part | the release workflow, after it publishes |
-| GitHub Release | the release's page on GitHub: the changelog section, and the files when the part ships files | the same workflow, with the tag |
+| tag | the git tag of a release: `v<x.y.z>` for the part `PRODUCT_PART` names, `<prefix><x.y.z>` for a `tag:` part, and `<part>/v<x.y.z>` for every other part (`08_changelog-and-notes.md` § The tag) | the release workflow, after it publishes |
+| GitHub Release | the release's page on GitHub: the changelog section, GitHub's "What's Changed" list and compare link, and the files when the part ships files | the same workflow, with the tag |
 
 - Every version of a part that has a release workflow is released, because the workflow runs on every push of the default branch. Several merges pushed at once release only the newest version. The versions between them are never published, and that is fine, because nobody received them. Releases never go back: a run whose version is lower than one the part has tagged already, because its gate finished late or was re-run, is `superseded` and publishes nothing.
 - A part that only deploys from source, such as a backend the server builds (`project-setup/references/10_production.md`), has versions and no releases. It gets no tag, because its version is in the `Release:` commit that `ctl merge` made, and `git log --grep '^Release:'` finds it.
 - A `tag:` part, such as a Go module, is the exception: its version is the tag, so `ctl merge` creates the tag, and the person pushes it with `git push --follow-tags`. Go needs nothing more, because the Go proxy reads the tag. A Go CLI with binaries also takes `release-files.yml`, which then finds the tag and adds the GitHub Release.
 - The tag goes on the commit the gate passed, named by `RELEASE_SHA` in the job, because GitHub sets `GITHUB_SHA` itself, and under `workflow_run` that is the newest commit, not the one being released.
-- The tag name comes from `scripts/release/versions.sh --tag <part>`. It carries the part's name even in a repo with one part, so adding a part never renames a released version's tag, which would make the next run see that version as new and release it again.
+- The tag name comes from `scripts/release/versions.sh --tag <part>`. Only the part `PRODUCT_PART` names has a tag without its name, and every other part's tag carries it even in a repo with one part, so adding a part never renames a released version's tag, which would make the next run see that version as new and release it again.
 
 Why the workflow tags, and not `ctl merge`:
 
@@ -29,23 +29,23 @@ Why the workflow tags, and not `ctl merge`:
 
 ## What ctl does, and what it does not
 
-No `ctl` verb publishes. Publishing runs in CI, where the registries trust the workflow itself (trusted publishing), so no token lives on a laptop and every published file traces back to one commit and one run. A person decides when to release by pushing the default branch, or by running a release workflow by hand (`gh workflow run release-<part>.yml`).
+No `ctl` verb publishes. Publishing runs in CI, where the registries trust the workflow itself (trusted publishing), so no token lives on a laptop and every published file traces back to one commit and one run. A person decides when to release by merging the release pull request (`08_changelog-and-notes.md`), or by running a release workflow by hand (`gh workflow run release-<part>.yml`).
 
 | Verb | Does |
 |---|---|
-| `ctl merge` | sets each part's version and commits it (`project-setup/references/15_releases.md`). With release workflows in the repo, its last line says the push will release |
-| `ctl release status` | for each release workflow: the part's version in this checkout, its tag, whether the registry has that version, and whether its GitHub Release exists. A version new on both is what the next push releases. It reads and asks; it changes nothing |
+| `ctl merge` | sets each part's version and commits it (`project-setup/references/15_releases.md`). With release workflows in the repo, its last lines name the release pull request to open, with its title |
+| `ctl release status` | for each release workflow: the part's version in this checkout, its tag, whether the registry has that version, and whether its GitHub Release exists. A version new on both is what the next merge of a release pull request releases. It reads and asks; it changes nothing |
 | `ctl check` | its `releases` rule: each release workflow names a `PART` that `VERSION_PARTS` lists and a `RELEASE` kind, with no `<placeholder>` left in its env, and every action in `.github/workflows/` is pinned to a full commit |
 
 The workflows and `ctl release status` call the same scripts in `scripts/release/`, which ship with every copy of the project-setup template, so a workflow reads a version the way `ctl merge` does:
 
 | Script | Does |
 |---|---|
-| `versions.sh --current <part>` / `--tag <part>` / `--newest <part>` | the part's version, its tag name, and the highest version the part has tagged on any commit |
+| `versions.sh --current <part>` / `--tag <part>` / `--newest <part>` / `--previous <part>` | the part's version, its tag name, the highest version the part has tagged on any commit, and the highest one below the checkout's, where a release's notes start |
 | `plan.sh <part> <kind> [<name>]` | the plan every release workflow runs: the commit to build, the version, its tag, and `new`, `published` or `superseded` |
 | `published.sh <kind> <name> <version>` | `published` or `new`, from the registry's HTTP status: 200 is published, 404 is new, and any other answer stops the run |
 | `notes.sh <version> [<changelog>]` | the version's section of the changelog |
-| `github-release.sh <part> [--changelog <file>] [--not-latest] [<file>…]` | the tag and the GitHub Release, once, on the commit `RELEASE_SHA` names; a rerun changes nothing. A version lower than one already tagged never takes the Latest badge, and with several parts it reads a changelog only when `--changelog` names one |
+| `github-release.sh <part> [--changelog <file>] [--not-latest] [<file>…]` | the tag and the GitHub Release, once, on the commit `RELEASE_SHA` names, with the text `08_changelog-and-notes.md` § The GitHub Release describes; a rerun changes nothing. A version lower than one already tagged never takes the Latest badge, and with several parts it reads a changelog only when `--changelog` names one |
 | `_workflows.sh` | reads a release workflow's `PART`, `RELEASE` and registry name, for `ctl release status` and `ctl check` |
 
 A repo made before these scripts existed takes `scripts/release/` from the project-setup template first; `scripts/add.sh` refuses without them.

@@ -127,6 +127,55 @@ def test_a_tag_part_reads_the_newest_tag_its_commit_holds_not_a_later_one(tmp_pa
     assert run(root, "versions.sh", "--tag", "cli").stdout == "apps/cli/v1.4.0\n"
 
 
+def set_product(root: Path, part: str) -> None:
+    versions = root / "scripts/release/versions.sh"
+    versions.write_text(re.sub(r'(?m)^PRODUCT_PART=".*"$', f'PRODUCT_PART="{part}"', versions.read_text()))
+
+
+def test_the_product_part_tags_as_plain_v_and_the_others_keep_their_name(tmp_path):
+    root = repo(tmp_path, "tool tool/VERSION", "ui apps/ui/package.json")
+    put(root, "tool/VERSION", "1.4.0\n")
+    put(root, "apps/ui/package.json", '{ "version": "0.3.0" }\n')
+    commit(root)
+    set_product(root, "tool")
+    assert run(root, "versions.sh", "--tag", "tool").stdout == "v1.4.0\n"
+    assert run(root, "versions.sh", "--tag", "ui").stdout == "ui/v0.3.0\n"
+    for tag in ("v1.2.0", "v1.3.0", "ui/v9.0.0", "viewer/v5.0.0"):
+        git(root, "tag", tag)
+    assert run(root, "versions.sh", "--newest", "tool").stdout == "1.3.0\n"
+    assert run(root, "versions.sh", "--previous", "tool").stdout == "1.3.0\n"
+    assert run(root, "versions.sh", "--newest", "ui").stdout == "9.0.0\n"
+
+
+def test_previous_is_the_highest_tag_below_the_checkouts_version(tmp_path):
+    root = repo(tmp_path, "web apps/web/package.json")
+    put(root, "apps/web/package.json", '{ "version": "1.2.3" }\n')
+    commit(root)
+    assert run(root, "versions.sh", "--previous", "web").stdout == ""
+    git(root, "tag", "web/v1.2.3")                    # this version's own tag is not its previous one
+    assert run(root, "versions.sh", "--previous", "web").stdout == ""
+    for tag in ("web/v1.10.0", "web/v1.2.0", "web/v1.1.9"):
+        git(root, "tag", tag)
+    assert run(root, "versions.sh", "--previous", "web").stdout == "1.2.0\n"
+
+
+def test_the_product_part_refuses_what_would_rename_or_misname_a_tag(tmp_path):
+    root = repo(tmp_path, "web apps/web/package.json", "cli tag:apps/cli/v apps/cli")
+    put(root, "apps/web/package.json", '{ "version": "1.2.3" }\n')
+    put(root, "apps/cli/main.go", "package main\n")
+    commit(root)
+    set_product(root, "nope")
+    unknown = run(root, "versions.sh", "--tag", "web")
+    assert unknown.returncode == 1 and "PRODUCT_PART names nope, which is not a part" in unknown.stderr
+    set_product(root, "cli")
+    tag_part = run(root, "versions.sh", "--tag", "cli")
+    assert tag_part.returncode == 1 and "a tag: part" in tag_part.stderr
+    set_product(root, "web")
+    git(root, "tag", "web/v1.2.0")                    # released under the old name already
+    renamed = run(root, "versions.sh", "--tag", "web")
+    assert renamed.returncode == 1 and "has the tag web/v1.2.0" in renamed.stderr
+
+
 def test_the_read_modes_refuse_what_they_cannot_answer(tmp_path):
     root = repo(tmp_path, "product apps/api/pyproject.toml,apps/web/package.json apps", "docs apps/docs/VERSION")
     put(root, "apps/api/pyproject.toml", '[project]\nname = "api"\nversion = "1.0.0"\n')
@@ -334,7 +383,7 @@ def release_repo(tmp_path: Path, registry: Registry) -> tuple[Path, dict]:
     (bin_dir / "gh").write_text(f"#!{sys.executable}\nimport json, os, sys\n"
                                 "if sys.argv[1:2] == ['--version']: print('gh 2'); sys.exit(0)\n"
                                 "args = sys.argv[1:]\n"
-                                "if '--notes-file' in args: args.append('NOTES=' + open(args[args.index('--notes-file') + 1]).read())\n"
+                                "if '--notes' in args: args.append('NOTES=' + args[args.index('--notes') + 1])\n"
                                 "open(os.environ['GH_LOG'], 'a').write(json.dumps(args) + '\\n')\n")
     (bin_dir / "gh").chmod(0o755)
     env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "GH_LOG": str(tmp_path / "gh.log"), "GH_TOKEN": "t",
@@ -356,7 +405,18 @@ def test_a_new_release_gets_its_tag_its_changelog_section_and_its_files(tmp_path
     # The target is RELEASE_SHA, never the GITHUB_SHA that GitHub sets to the newest commit.
     assert call[:9] == ["release", "create", "web/v1.2.3", "--repo", "acme/tool", "--target", env["RELEASE_SHA"],
                         "--title", "web 1.2.3"]
-    assert "--generate-notes" not in call and "NOTES=web notes\n" in call and "dist/web.tgz" in call
+    # The section, a --- line, then the notes GitHub writes: its "What's Changed" list and compare link.
+    assert "--generate-notes" in call and "NOTES=web notes\n\n---\n" in call and "dist/web.tgz" in call
+    assert "--notes-start-tag" not in call     # the first release; GitHub starts at the beginning
+
+
+def test_the_notes_start_at_the_parts_previous_tag_and_never_at_another_parts(tmp_path, registry):
+    root, env = release_repo(tmp_path, registry)
+    for tag in ("web/v1.0.0", "web/v1.2.2", "cli/v9.0.0", "web/v0.9.0"):
+        git(root, "tag", tag)
+    assert run(root, "github-release.sh", "web", env=env).returncode == 0
+    [call] = gh_calls(env)
+    assert call[call.index("--notes-start-tag") + 1] == "web/v1.2.2"
 
 
 def test_without_a_section_github_writes_the_notes_and_not_latest_is_passed(tmp_path, registry):

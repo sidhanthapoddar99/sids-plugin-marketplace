@@ -1,12 +1,12 @@
 ---
 name: project-release
 description: >-
-  Use this skill to set up CI and to publish from a repo made from the project-setup template, on GitHub Actions. It owns what counts as a release (a version that leaves the repo) and when a git tag is made (by the release workflow, after it publishes), ctl release status, the releases rule of ctl check, and the add-on files it copies with scripts/add.sh: the CI gate workflow (gate.yml); release workflows that publish one part by trusted publishing to npm (or GitHub Packages), crates.io or PyPI, a container image to ghcr.io for amd64 and arm64 with digest pins and moving tags, Rust and Go binaries for Linux, macOS and Windows as files on a GitHub Release with SHA256SUMS, or a GPUI desktop app as a signed and notarized macOS .dmg, a Windows .zip and Linux archives; and the curl | sh installer that installs those binaries. It also holds the one-time registry setup, the rules every workflow follows (commit pins, read-only permissions, concurrency), and GitHub's limits and prices for public and private repositories. Use when adding CI or a workflow, publishing a package, an image, a CLI or a desktop app, signing or notarizing, writing an install script, cutting or checking a release or a tag, when a release workflow fails or skips, or when asking what GitHub allows or charges. Versions, ctl merge and the version step belong to project-setup (15_releases.md); what the gate checks belongs to project-testing.
+  Use this skill to set up CI and to publish from a repo made from the project-setup template, on GitHub Actions. It owns what counts as a release (a version that leaves the repo) and when a git tag is made (by the release workflow, after it publishes), ctl release status, the releases rule of ctl check, and the add-on files it copies with scripts/add.sh: the CI gate workflow (gate.yml); release workflows that publish one part by trusted publishing to npm (or GitHub Packages), crates.io or PyPI, a container image to ghcr.io for amd64 and arm64 with digest pins and moving tags, Rust and Go binaries for Linux, macOS and Windows as files on a GitHub Release with SHA256SUMS, or a GPUI desktop app as a signed and notarized macOS .dmg, a Windows .zip and Linux archives; and the curl | sh installer that installs those binaries. It owns what a release says: CHANGELOG.md, the GitHub release notes, the product's v<x.y.z> tag and the release pull request. It also holds the one-time registry setup, the rules every workflow follows, and GitHub's limits and prices. Use when adding CI or a workflow, writing a changelog or release notes, opening a release pull request, publishing a package, an image, a CLI or a desktop app, signing or notarizing, writing an install script, cutting or checking a release or a tag, when a release workflow fails or skips, or when asking what GitHub allows or charges. Versions, ctl merge and the version step belong to project-setup (15_releases.md); what the gate checks belongs to project-testing.
 ---
 
 # project-release
 
-This skill takes a repo from "the work landed" to "people can get it". It owns the GitHub Actions files a project adds one at a time, what counts as a release, and what `ctl` shows about releases. The rules live in the seven pages under `references/`. This file is the workflow and the map.
+This skill takes a repo from "the work landed" to "people can get it". It owns the GitHub Actions files a project adds one at a time, what counts as a release, and what `ctl` shows about releases. The rules live in the eight pages under `references/`. This file is the workflow and the map.
 
 ## The sibling skills
 
@@ -34,6 +34,7 @@ This skill, `project-setup` and `project-testing` are one system in one plugin. 
 | A container image for other people to run | `references/05_images.md` |
 | A desktop app: the signed `.dmg`, `.zip` and Linux archives, Apple and Windows signing, updates | `references/07_desktop.md` |
 | The rules every workflow follows; GitHub's limits and prices; what is not covered | `references/06_github.md` |
+| The changelog, the GitHub Release text, the tag people see, and the release pull request | `references/08_changelog-and-notes.md` |
 
 ## Principles
 
@@ -43,12 +44,13 @@ This skill, `project-setup` and `project-testing` are one system in one plugin. 
 4. **The gate passes before anything ships** (`references/02_ci-gate.md`). A release workflow starts only after `gate` passes on a push of the default branch.
 5. **One reading of a version** (`references/01_releases.md`). Workflows, `ctl release status` and `ctl merge` all read it with `scripts/release/versions.sh`, so they cannot disagree.
 6. **Pin by commit, grant by job** (`references/06_github.md`). Every action is pinned to a full commit, and each job asks for the permissions it uses.
+7. **Every release lands through a pull request** (`references/08_changelog-and-notes.md`). The pull request and the release it makes are the public record people follow, so a release never comes from a push straight to the default branch.
 
 ## When you run this skill
 
 - Decide and keep going: which page answers, the values `scripts/add.sh` fills, a matrix row a part does not need, the wording of a changelog section.
 - Decide and record in `AGENTS.md`: each workflow added, in the `CI and releases` row, with the part and where it publishes.
-- Never on your own: adding any workflow or the installer, pushing, running a release workflow, a first publish by hand, or a change on a registry's or GitHub's settings page. Recommend one with its reason, then wait for the user's yes, because each spends money or publishes something that cannot be taken back.
+- Never on your own: adding any workflow or the installer, pushing, opening or merging a pull request, running a release workflow, a first publish by hand, or a change on a registry's or GitHub's settings page. Recommend one with its reason, then wait for the user's yes, because each spends money or publishes something that cannot be taken back.
 - Stop and ask: a tool version a workflow pins (`node-version`), whether a package is public or private, the image's licence, a desktop app's name and bundle id, anything a registry's or Apple's setup page asks, and whether to pay for signing.
 
 ## Out of scope

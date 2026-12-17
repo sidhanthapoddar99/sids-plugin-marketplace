@@ -15,6 +15,7 @@
 #   bash scripts/release/versions.sh --current <part>
 #   bash scripts/release/versions.sh --tag <part>
 #   bash scripts/release/versions.sh --newest <part>
+#   bash scripts/release/versions.sh --previous <part>
 #   bash scripts/release/versions.sh --parts
 #
 # It prints one line per version it sets, `<part> <old> → <new>`, and `none` when it sets none. A part
@@ -23,9 +24,11 @@
 # trigger, such as an engine's input hash, extends this step and records it in AGENTS.md § Exceptions.
 #
 # --current prints the part's version as the checkout holds it, and --tag the name of its release tag:
-# <part>/v<x.y.z>, or <prefix><x.y.z> for a tag: part. The name never depends on how many parts the repo
-# has, so adding a part never renames a released version's tag. --newest prints the highest version
-# any of the part's tags holds, on any commit, or nothing before its first. They write nothing. The
+# v<x.y.z> for the part PRODUCT_PART names, <prefix><x.y.z> for a tag: part, and <part>/v<x.y.z> for
+# every other part. The name never depends on how many parts the repo has, so adding a part never
+# renames a released version's tag. --newest prints the highest version any of the part's tags holds,
+# on any commit, or nothing before its first. --previous prints the highest tagged version below the
+# checkout's, where a release's notes start, or nothing before the second release. They write nothing. The
 # release workflows call them, so a workflow and ctl merge read a version in one way (the
 # project-release skill). --parts prints each part's name, one per line.
 set -euo pipefail
@@ -45,12 +48,19 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; 
 VERSION_PARTS=(
 )
 
+# [ADAPT] PRODUCT_PART — the one part whose release tags are plain v<x.y.z>, such as v1.4.0: the product
+# people know the repo by. Every other part keeps <part>/v<x.y.z>, so the tags never collide. Set it
+# before the part's first release, because a part that has <part>/v tags already would release its
+# version a second time under the new name; versions.sh refuses that case. A tag: part names its own
+# prefix and cannot be it. Empty: every part's tag carries its name.
+PRODUCT_PART=""
+
 SEMVER='[0-9]+\.[0-9]+\.[0-9]+'
 base="" write=1 show="" show_part=""
 declare -A asked=()
 while (( $# )); do case "$1" in
   --base) [[ -n ${2:-} ]] || die "--base needs a commit"; base="$2"; shift ;;
-  --current|--tag|--newest) [[ -n ${2:-} ]] || die "$1 needs a part"; show=${1#--}; show_part="$2"; shift ;;
+  --current|--tag|--newest|--previous) [[ -n ${2:-} ]] || die "$1 needs a part"; show=${1#--}; show_part="$2"; shift ;;
   --minor|--major) asked['*']=${1#--} ;;
   --minor=*|--major=*) level=${1%%=*}; asked[${1#*=}]=${level#--} ;;
   --parts) show=parts ;;
@@ -64,6 +74,8 @@ else (( ${#VERSION_PARTS[@]} )) || { echo none; exit 0; }; fi
 names=()
 for line in "${VERSION_PARTS[@]}"; do read -r name _ <<<"$line"; names+=("$name"); done
 if [[ $show == parts ]]; then printf '%s\n' "${names[@]}"; exit 0; fi
+[[ -z $PRODUCT_PART || " ${names[*]} " == *" $PRODUCT_PART "* ]] \
+  || die "PRODUCT_PART names $PRODUCT_PART, which is not a part; the parts are: ${names[*]}"
 for key in "${!asked[@]}"; do
   if [[ $key == '*' ]]; then
     (( ${#names[@]} == 1 )) || die "name the part: --${asked[$key]}=<part>, one of: ${names[*]}"
@@ -171,15 +183,23 @@ if [[ -n $show ]]; then
     read -r name where _ <<<"$line"
     [[ $name == "$show_part" ]] || continue
     [[ -n ${where:-} ]] || die "VERSION_PARTS: '$line' names no place for its version"
-    if [[ $where == tag:* ]]; then prefix=${where#tag:}
+    if [[ $where == tag:* ]]; then
+      [[ $name != "$PRODUCT_PART" ]] || die "PRODUCT_PART names $name, a tag: part, whose tags are ${where#tag:}<x.y.z> already"
+      prefix=${where#tag:}
+    elif [[ $name == "$PRODUCT_PART" ]]; then
+      old=$(git tag --list "$name/v*" | grep -xE "$name/v$SEMVER" | head -1 || true)
+      [[ -z $old ]] || die "PRODUCT_PART names $name, which has the tag $old: its released versions would be released again as v<x.y.z>; empty PRODUCT_PART"
+      prefix=v
     else prefix="$name/v"; fi
-    if [[ $show == newest ]]; then
-      git tag --list "$prefix*" | sed "s|^$prefix||" | grep -xE "$SEMVER" | sort -V | tail -1 || true
-      exit 0
-    fi
+    tagged=$(git tag --list "$prefix*" | sed "s|^$prefix||" | grep -xE "$SEMVER" | sort -V || true)
+    if [[ $show == newest ]]; then [[ -z $tagged ]] || tail -1 <<<"$tagged"; exit 0; fi
     if [[ $where == tag:* ]]; then current=$(tag_current "$prefix")
     else IFS=, read -r -a files <<<"$where"; current=$(manifest_current "$name" "${files[@]}"); fi
-    if [[ $show == current ]]; then echo "$current"; else echo "$prefix$current"; fi
+    case $show in
+      current) echo "$current" ;;
+      tag) echo "$prefix$current" ;;
+      previous) [[ -z $tagged ]] || printf '%s\n%s\n' "$tagged" "$current" | sort -uV | grep -B1 -xF "$current" | grep -vxF "$current" || true ;;
+    esac
     exit 0
   done
 fi

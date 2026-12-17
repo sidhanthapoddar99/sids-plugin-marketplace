@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0
+
+- **What a release says has a page: `project-release/references/08_changelog-and-notes.md`.** It sets the `CHANGELOG.md` shape (Keep a Changelog: `## [x.y.z] - date`, the sections Added, Changed, Deprecated, Removed, Fixed and Security, compare links), one line per bullet because a GitHub Release shows every newline, outcome-first wording with issue links, the release pull request's title and body, and why every release lands through a pull request. `01_releases.md`, `15_releases.md` and both `SKILL.md` files point to it.
+- **The product's tag can be plain `v<x.y.z>`.** `PRODUCT_PART` in `scripts/release/versions.sh` names the part whose tags drop its name; every other part keeps `<part>/v<x.y.z>`. Empty, the default, changes nothing. `versions.sh` refuses a product part that has `<part>/v` tags already, because the next push would release its versions again under the new name, and a `tag:` part.
+- **A GitHub Release carries the changelog section and GitHub's notes.** `github-release.sh` writes the section, a `---` line, then GitHub's "What's Changed" list and compare link, both starting at the part's previous tag from the new `versions.sh --previous`, so they never cover another part. Before, a section replaced GitHub's notes.
+- **`ctl merge` names the release pull request.** In a repo with release workflows, a merge that moves a version prints the three steps (rename `## [Unreleased]`, push the branch and `gh pr create` with the `Release <version>` title, merge with a merge commit) instead of a push of the default branch. Without release workflows it still says to push.
+
 ## 0.34.0
 
 - **SQLx is the only migration runner.** The template and its reference pages no longer mention Flyway. The rule that let a project keep Flyway is gone from `06_backend.md`, with the steps for moving one to SQLx; those stay in the 0.24.0 entry below. `10_production.md`, `03_test-speed-and-resources.md` and the template's comments follow.

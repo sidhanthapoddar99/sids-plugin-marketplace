@@ -111,18 +111,23 @@ test('a whole-repo part skips tooling, tests, fixtures and Markdown', () => {
   expect(step('--dry-run')).toBe('none');
 });
 
-test('with release workflows, a merge that sets a version says the push releases; without them it does not', () => {
+test('with release workflows, a merge that sets a version names the release pull request; without them it says push', () => {
   versionParts('web apps/web/package.json'); land('versioned');
   put(join(slot(), 'apps/web/src/feature.ts'), 'export {};\n'); commitAll(slot(), 'feature');
   const plain = ctl(['merge', 'work']);
   expect(plain.code, plain.err).toBe(0);
-  expect(plain.out).not.toContain('the push releases');
+  expect(plain.out).toContain('push it with: git push --follow-tags origin main');
+  expect(plain.out).not.toContain('pull request');
   put(join(root, '.github/workflows/release-web.yml'), 'name: release-web\n'); commitAll(root, 'release workflow');
   git(slot(), 'merge', '-q', 'main');
   put(join(slot(), 'apps/web/src/more.ts'), 'export {};\n'); commitAll(slot(), 'more');
   const released = ctl(['merge', 'work']);
   expect(released.code, released.err).toBe(0);
-  expect(released.out).toContain('the push releases: after the CI gate passes');
+  const version = JSON.parse(readFileSync(join(root, 'apps/web/package.json'), 'utf8')).version;
+  expect(released.out).toContain('release it through a pull request, not a push of main');
+  expect(released.out).toContain(`gh pr create --base main --head work --title 'Release ${version}'`);
+  expect(released.out).toContain('merge it with a merge commit');
+  expect(released.out).not.toContain('push it with');
 });
 
 test('a test-only or docs-only branch sets no version, --minor raises the minor number, and a hand-raised version is kept', () => {

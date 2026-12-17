@@ -6,7 +6,10 @@
 #   bash scripts/release/github-release.sh <part> [--changelog <file>] [--not-latest] [<file to attach>…]
 #
 # The tag is `versions.sh --tag <part>`, on the commit RELEASE_SHA names, the one the gate passed. The text is the version's
-# section of the changelog (notes.sh), or the notes GitHub writes from the commits when it has none.
+# section of the changelog (notes.sh), a --- line, and the notes GitHub writes from the merged pull
+# requests: its "What's Changed" list and the Full Changelog compare link. A version with no section
+# gets GitHub's notes alone. The notes start at the part's previous tag (versions.sh --previous), so
+# the list and the link never cover another part's tags.
 # A release that already exists is left as it is, and its files are not looked for, so a rerun
 # changes nothing. --not-latest keeps the repository's "Latest" badge where it is, for a part that is
 # not the main product, and a version lower than one the part has tagged already never takes it, so
@@ -36,6 +39,7 @@ require_tools gh
 version=$(bash "$here/versions.sh" --current "$part")
 tag=$(bash "$here/versions.sh" --tag "$part")
 newest=$(bash "$here/versions.sh" --newest "$part")
+previous=$(bash "$here/versions.sh" --previous "$part")
 if [[ -n $newest && $newest != "$version" && $(printf '%s\n' "$version" "$newest" | sort -V | tail -1) == "$newest" ]]; then
   latest=0; warn "$part $newest is tagged already, so $version does not take the Latest badge"
 fi
@@ -47,8 +51,10 @@ notes=$(mktemp); trap 'rm -f "$notes"' EXIT
 if [[ -n $changelog ]] || (( $(bash "$here/versions.sh" --parts | wc -l) == 1 )); then
   bash "$here/notes.sh" "$version" ${changelog:+"$changelog"} > "$notes"
 fi
-args=(release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$part $version")
-if [[ -s $notes ]]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+args=(release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "$part $version" --generate-notes)
+# gh puts the text of --notes before the notes it generates.
+[[ ! -s $notes ]] || args+=(--notes "$(cat "$notes")"$'\n\n---\n')
+[[ -z $previous ]] || args+=(--notes-start-tag "${tag%"$version"}$previous")
 (( latest )) || args+=(--latest=false)
 gh "${args[@]}" ${files[@]+"${files[@]}"} >/dev/null || die "gh could not create the release $tag"
 ok "released $tag on $(cut -c1-12 <<<"$RELEASE_SHA")${files[*]:+ with ${#files[@]} files}"

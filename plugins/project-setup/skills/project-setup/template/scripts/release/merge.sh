@@ -103,11 +103,17 @@ while IFS= read -r line; do
   wt_git "$main_tree" tag -a "${BASH_REMATCH[3]}" -m "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" || die "could not create the tag ${BASH_REMATCH[3]}"
   ok "tagged ${BASH_REMATCH[3]}"
 done <<<"$versions"
-ok "$default is at $(wt_short "$main_tree" HEAD) — push it with: git push --follow-tags origin $default"
-grep -q '→' <<<"$versions" && say "  record each new version in the changelog or version log the project keeps"
-# A repo with release workflows releases on the push: the gate runs in CI, then each workflow
-# publishes its part's new version and tags it.
-if grep -q '→' <<<"$versions" && compgen -G "$main_tree/.github/workflows/release-*.yml" >/dev/null; then
-  say "  the push releases: after the CI gate passes, .github/workflows/release-*.yml publish each new version and tag it"
+moved=$(sed -nE 's/^([^ ]+) [^ ]+ → ([^ ]+).*/\1 \2/p' <<<"$versions")
+# A repo with release workflows publishes what lands, so each release lands through a pull request:
+# the public record people follow, with its CI result, and the merge whose push starts the workflows.
+if [[ -n $moved ]] && compgen -G "$main_tree/.github/workflows/release-*.yml" >/dev/null; then
+  if (( $(wc -l <<<"$moved") == 1 )); then title="Release ${moved#* }"; else title="Release $(paste -sd, <<<"$moved" | sed 's/,/, /g')"; fi
+  ok "$default is at $(wt_short "$main_tree" HEAD) — release it through a pull request, not a push of $default:"
+  say "  1. in CHANGELOG.md, rename ## [Unreleased] to the new version and its date, then commit it on $branch"
+  say "  2. git push --follow-tags origin $branch, then: gh pr create --base $default --head $branch --title '$title'"
+  say "  3. merge it with a merge commit; after the CI gate passes, .github/workflows/release-*.yml publish each new version and tag it"
+else
+  ok "$default is at $(wt_short "$main_tree" HEAD) — push it with: git push --follow-tags origin $default"
+  [[ -z $moved ]] || say "  record each new version in the changelog or version log the project keeps"
 fi
 exit 0
