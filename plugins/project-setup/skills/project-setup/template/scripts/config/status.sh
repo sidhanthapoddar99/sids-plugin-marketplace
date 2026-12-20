@@ -36,6 +36,9 @@ for t in uv bun cargo go uvenv; do                        # stack-dependent — 
   else printf '  %s%s — not installed%s\n' "$C_DIM" "$t" "$C_RESET"; fi
 done
 
+step "fastgate"
+fastgate_state || rc=1
+
 step "docker"
 case "$(docker_state)" in
   ok)         ok "engine running — compose $(docker compose version --short 2>/dev/null || echo '?')" ;;

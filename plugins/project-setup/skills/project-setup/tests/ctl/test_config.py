@@ -43,10 +43,11 @@ def scaffold_check(root: Path, body: str) -> None:
     (root / "apps/api").mkdir(parents=True)
     (root / "apps/api/config.yaml").write_text("server:\n  port: ${API_PORT}\n")
     (root / ".env.template").write_text(body)
-    (root / "AGENTS.md").write_text("| Gate ladder | `lint typecheck test check` |\n")
+    (root / "AGENTS.md").write_text("# Brief\n")
     (root / "CLAUDE.md").write_text("@AGENTS.md\n")
-    (root / "scripts/gate").mkdir(parents=True)
-    (root / "scripts/gate/all.sh").write_text("RUNGS=(lint typecheck test check)\n")
+    (root / "scripts").mkdir()
+    shutil.copy(TEMPLATE / "fastgate.toml", root / "fastgate.toml")
+    shutil.copytree(TEMPLATE / ".fastgate", root / ".fastgate")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
 
 
@@ -64,8 +65,8 @@ def test_check_accepts_mixed_setting_kinds_and_blank_secrets(tmp_path: Path) -> 
         (lambda root: ((root / "CLAUDE.md").unlink(), (root / "CLAUDE.md").symlink_to("AGENTS.md")), "CLAUDE.md missing"),
         (lambda root: ((root / "apps/api/AGENTS.md").write_text("# API\n")), "apps/api/CLAUDE.md missing"),
         (lambda root: ((root / "apps/web").mkdir(), (root / "apps/web/CLAUDE.md").write_text("@AGENTS.md\n")), "apps/web/CLAUDE.md has no AGENTS.md beside it"),
-        (lambda root: (root / "AGENTS.md").write_text("| Gate ladder | `lint typecheck test check` |\n" + "line\n" * 200), "AGENTS.md has 201 lines; the limit is 200"),
-        (lambda root: (root / "AGENTS.md").write_text("| Gate ladder | `lint typecheck test check` |\nDecided on 2026-10-20.\n"), "AGENTS.md:2 holds a date"),
+        (lambda root: (root / "AGENTS.md").write_text("# Brief\n" + "line\n" * 200), "AGENTS.md has 201 lines; the limit is 200"),
+        (lambda root: (root / "AGENTS.md").write_text("# Brief\nDecided on 2026-10-20.\n"), "AGENTS.md:2 holds a date"),
         (lambda root: ((root / "apps/api/AGENTS.md").write_text("x" * 33000 + "\n"), (root / "apps/api/CLAUDE.md").write_text("@AGENTS.md\n")), "the limit is 32768"),
     ],
 )
@@ -75,6 +76,38 @@ def test_check_enforces_the_brief(tmp_path: Path, setup, failure: str) -> None:
     result = run_worker(tmp_path, CHECK)
     assert result.returncode != 0
     assert failure in result.stderr
+
+
+def edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text()
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new))
+
+
+def test_check_holds_the_fastgate_config_to_the_apps_it_tests(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    config, repo = tmp_path / "fastgate.toml", tmp_path / ".fastgate/boundaries/repo.toml"
+    assert run_worker(tmp_path, CHECK).returncode == 0, "no app holds code yet"
+    (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode != 0
+    for failure in ("[gate] without names lint", "[gate] without names typecheck", 'give it rung = "check"'):
+        assert failure in result.stderr
+    edit(config, 'without = ["lint", "typecheck"]', 'without = [\n    "typecheck",  # no types yet\n]')
+    edit(repo, '# rung = "check"', 'rung = "check"')
+    result = run_worker(tmp_path, CHECK)
+    assert "names typecheck" in result.stderr
+    assert "names lint" not in result.stderr
+    with (tmp_path / "AGENTS.md").open("a") as brief:
+        brief.write("## Exceptions to the standard layout\n\n- gate-without typecheck: the api has no types yet.\n")
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 0, result.stderr
+    edit(repo, '["./ctl", "check"]', '[\n    "./ctl",\n    "check",\n]')
+    assert run_worker(tmp_path, CHECK).returncode == 0
+    edit(repo, '"check",\n', '"status",\n')
+    assert "no target in .fastgate/boundaries/ runs ctl check" in run_worker(tmp_path, CHECK).stderr
+    config.unlink()
+    assert "fastgate.toml missing" in run_worker(tmp_path, CHECK).stderr
 
 
 def test_check_warns_about_long_source_files_without_failing(tmp_path: Path) -> None:

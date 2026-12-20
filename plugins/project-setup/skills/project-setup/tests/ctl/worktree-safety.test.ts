@@ -9,13 +9,13 @@ import { W, age, branchOf, cargoProfile, f, liveProcess, mainEnv, ok, refused, s
 setDefaultTimeout(60_000);
 useWorktreeFixture();
 
-// holdLock <file> — an exclusive kernel lock on <file>, held by a background process, as a running
-// gate or Cargo build holds its lock. It returns once the lock is held. One process holds the lock,
-// so killing it releases the lock.
-async function holdLock(file: string) {
-  const child = spawnKept(['bash', '-c', 'exec 9>>"$1"; flock 9; exec sleep 60', 'hold', file]);
+// holdLock <file> [-s] — a kernel lock on <file>, exclusive or with -s shared, held by a background
+// process, as a running fastgate or Cargo build holds its lock. It returns once the lock is held. One
+// process holds the lock, so killing it releases the lock.
+async function holdLock(file: string, mode = '-x') {
+  const child = spawnKept(['bash', '-c', 'exec 9>>"$1"; flock "$2" 9; exec sleep 60', 'hold', file, mode]);
   for (let i = 0; i < 100; i++) {
-    if (Bun.spawnSync(['flock', '-n', '-s', file, 'true']).exitCode !== 0) return child;
+    if (Bun.spawnSync(['flock', '-n', '-x', file, 'true']).exitCode !== 0) return child;
     await Bun.sleep(20);
   }
   throw new Error(`could not hold ${file}`);
@@ -128,41 +128,18 @@ test("the busy check reads the slot's own storage paths, whatever absolute ones 
   expect(refused(['remove', 'foo'], exported)).toContain('a process ctl started still runs: logs/run/api.process');
 });
 
-test('create and remove refuse while a gate run holds the lock for the slot, and not for another checkout', async () => {
-  ok(['create', 'foo']);
-  const slot = realpathSync(W('slot-1'));
-  // A lock every checkout shares names its holder on a checkout= line.
-  const shared = join(f.base, 'gate.lock');
-  writeFileSync(shared, `checkout=${realpathSync(f.root)}\npid=1\nverb=gate\n`);
-  let gate = await holdLock(shared);
-  ok(['remove', 'foo'], { GATE_LOCK_FILE: shared });
-  ok(['create', 'foo'], { GATE_LOCK_FILE: shared });
-  gate.kill('SIGKILL'); await Bun.sleep(50);
-  writeFileSync(shared, `checkout=${slot}\npid=1\nverb=gate\n`);
-  gate = await holdLock(shared);
-  expect(refused(['remove', 'foo'], { GATE_LOCK_FILE: shared })).toContain('a gate run holds the gate lock');
-  // A held lock that does not say whose it is counts as busy, because ctl cannot tell.
-  writeFileSync(shared, 'pid=1\nverb=gate\n');
-  expect(refused(['remove', 'foo'], { GATE_LOCK_FILE: shared })).toContain('a gate run holds the gate lock');
-  gate.kill('SIGKILL'); await Bun.sleep(50);
-  // A lock file inside the slot belongs to the slot. It sits in logs/, which git ignores, so the
-  // worktree stays clean and only the lock can make remove refuse.
-  const own = join(slot, 'logs/gate.lock');
-  gate = await holdLock(own);
-  expect(refused(['remove', 'foo'], { GATE_LOCK_FILE: own })).toContain('a gate run holds the gate lock: logs/gate.lock');
-  gate.kill('SIGKILL'); await Bun.sleep(50);
-  ok(['remove', 'foo'], { GATE_LOCK_FILE: own });
-});
-
-test('create and remove refuse while a gate waits or runs in the slot, by the lock in its git folder', async () => {
+test('create and remove refuse while fastgate works in the slot, by the lock in its git folder', async () => {
   ok(['create', 'foo']);
   const gitDir = Bun.spawnSync(['git', '-C', W('slot-1'), 'rev-parse', '--absolute-git-dir']).stdout.toString().trim();
-  const own = join(gitDir, 'ctl-gate.lock');
+  const own = join(gitDir, 'fastgate-checkout.lock');
   writeFileSync(own, '');
-  // A waiting gate holds this lock as a running one does, while the user's gate lock is someone else's.
-  const gate = await holdLock(own);
-  expect(refused(['remove', 'foo'])).toContain(`a gate run waits or runs there: ${own} is held`);
-  gate.kill('SIGKILL'); await Bun.sleep(50);
+  // fastgate leaves the file behind, so a lock nobody holds means nothing runs. A run shares the lock
+  // and a gate holds it alone; both keep the slot busy.
+  for (const mode of ['-s', '-x']) {
+    const run = await holdLock(own, mode);
+    expect(refused(['remove', 'foo'])).toContain(`a fastgate run works there: ${own} is held`);
+    run.kill('SIGKILL'); await Bun.sleep(50);
+  }
   ok(['remove', 'foo']);
 });
 
@@ -193,10 +170,10 @@ test('by default the build verbs refuse in the main tree, and run in a worktree;
   ok(['create', 'foo']);
   // Stand-in workers that only say they ran, so the test sees what the guard let through.
   const stub = 'printf "ran %s\\n" "${BASH_SOURCE[0]##*/scripts/}"\n';
-  const workers = ['dev/dev.sh', 'dev/db.sh', 'dev/dev-stop.sh', 'test/test.sh', 'gate/all.sh', 'container/build.sh', 'test/build.sh', 'config/setup.sh'];
+  const workers = ['dev/dev.sh', 'dev/db.sh', 'dev/dev-stop.sh', 'container/build.sh', 'test/build.sh', 'config/setup.sh'];
   for (const dir of [f.root, W('slot-1')]) for (const worker of workers) writeFileSync(join(dir, 'scripts', worker), stub);
   expect(mainEnv()).toContain('\nWORKTREE_ONLY=1\n');   // the template ships the guard on
-  for (const args of [['dev'], ['gate', 'test', 'api'], ['gate', 'test', 'api', '--', '--help'], ['gate'], ['build'], ['build', 'save']]) {
+  for (const args of [['dev'], ['build'], ['build', 'app'], ['build', 'save']]) {
     const run = f.ctl(args);
     expect(run.code, args.join(' ')).toBe(1);
     expect(run.err).toContain(`ctl ${args[0]} writes build outputs into this checkout, and WORKTREE_ONLY=1 keeps the main tree`);
@@ -204,7 +181,7 @@ test('by default the build verbs refuse in the main tree, and run in a worktree;
   }
   // Help anywhere, a frozen build's start and clean, the data core alone, stopping the dev apps,
   // setup and ctl worktree pass.
-  for (const args of [['gate', '--help'], ['gate', 'test', 'api', '-h'], ['build', 'start'], ['build', 'clean'], ['dev', 'db'], ['dev', 'stop'], ['setup'], ['worktree', 'list']]) {
+  for (const args of [['build', '--help'], ['dev', 'api', '-h'], ['build', 'start'], ['build', 'clean'], ['dev', 'db'], ['dev', 'stop'], ['setup'], ['worktree', 'list']]) {
     const run = f.ctl(args);
     expect(run.code, `${args.join(' ')}: ${run.all}`).toBe(0);
   }
@@ -213,28 +190,28 @@ test('by default the build verbs refuse in the main tree, and run in a worktree;
   expect(f.ctl(['dev', 'stop']).out).toContain('ran dev/dev-stop.sh');
   // An empty value, in .env or in the shell, keeps the default: on.
   f.put('.env', mainEnv().replace('WORKTREE_ONLY=1\n', 'WORKTREE_ONLY=\n'));
-  expect(f.ctl(['gate']).code).toBe(1);
-  expect(f.ctl(['gate'], { WORKTREE_ONLY: '' }).code).toBe(1);
+  expect(f.ctl(['build']).code).toBe(1);
+  expect(f.ctl(['build'], { WORKTREE_ONLY: '' }).code).toBe(1);
   // 0 turns it off, in .env or in the shell, which wins over .env.
   f.put('.env', mainEnv().replace('WORKTREE_ONLY=1\n', 'WORKTREE_ONLY=0\n'));
-  expect(f.ctl(['gate']).out).toContain('ran gate/all.sh');
+  expect(f.ctl(['build']).out).toContain('ran container/build.sh');
   f.put('.env', mainEnv());
-  expect(f.ctl(['gate'], { WORKTREE_ONLY: '0' }).out).toContain('ran gate/all.sh');
+  expect(f.ctl(['build'], { WORKTREE_ONLY: '0' }).out).toContain('ran container/build.sh');
   // A worktree is never the main tree, whatever its .env says: the slot's .env carries the guard too.
   expect(readFileSync(W('slot-1/.env'), 'utf8')).toContain('\nWORKTREE_ONLY=1\n');
-  const inside = f.ctl(['gate'], {}, W('slot-1'));
+  const inside = f.ctl(['build'], {}, W('slot-1'));
   expect(inside.code, inside.all).toBe(0);
-  expect(inside.out).toContain('ran gate/all.sh');
+  expect(inside.out).toContain('ran container/build.sh');
   f.put('.env', mainEnv().replace('WORKTREE_ONLY=1\n', 'WORKTREE_ONLY=yes\n'));
-  expect(f.ctl(['gate']).err).toContain('WORKTREE_ONLY must be empty, 0 or 1 (got: yes)');
+  expect(f.ctl(['build']).err).toContain('WORKTREE_ONLY must be empty, 0 or 1 (got: yes)');
 });
 
 test('outside a git checkout the guard has no main tree to keep, so the build verbs run', () => {
   const copy = join(f.base, 'exported');
   cpSync(f.root, copy, { recursive: true, filter: source => !/\/\.(git|worktrees)(\/|$)/.test(source) });
-  writeFileSync(join(copy, 'scripts/gate/all.sh'), 'printf "ran\\n"\n');
+  writeFileSync(join(copy, 'scripts/container/build.sh'), 'printf "ran\\n"\n');
   writeFileSync(join(copy, '.env'), mainEnv());
-  const run = f.ctl(['gate'], {}, copy);
+  const run = f.ctl(['build'], {}, copy);
   expect(run.code, run.all).toBe(0);
   expect(run.out).toBe('ran\n');
 });

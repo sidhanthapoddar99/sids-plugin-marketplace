@@ -60,11 +60,11 @@ def test_setup_env_installs_nothing(tmp_path: Path) -> None:
 
 
 def test_a_key_whose_comment_names_its_empty_default_gets_no_blank_warning(tmp_path: Path) -> None:
-    scaffold(tmp_path, ENV + "# cores the tests use\n# empty: every core\nTEST_CPUS=\n"
+    scaffold(tmp_path, ENV + "# the most warm slots\n# empty: 4\nWORKTREE_SLOTS=\n"
              "# Empty or 0: off\nWORKTREE_ONLY=\n\n# the address support mail goes to\nSUPPORT_EMAIL=\n")
     result = run(tmp_path, "env")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "blank setting: TEST_CPUS" not in result.stderr
+    assert "blank setting: WORKTREE_SLOTS" not in result.stderr
     assert "blank setting: WORKTREE_ONLY" not in result.stderr
     assert "blank setting: SUPPORT_EMAIL" in result.stderr
 

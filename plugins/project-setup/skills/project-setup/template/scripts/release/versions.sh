@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# release/versions.sh — the version step of `ctl merge`. Versions move once, as a branch lands on the
+# release/versions.sh — the version step of `fastgate merge` (landing.sh runs it). Versions move once, as a branch lands on the
 # default branch, so no commit on a branch raises one by hand.
 #
 # A part is something people receive with its own version: a product, a service, a package, a CLI, a
@@ -19,7 +19,7 @@
 #   bash scripts/release/versions.sh --parts
 #
 # It prints one line per version it sets, `<part> <old> → <new>`, and `none` when it sets none. A part
-# whose version is a git tag ends its line with `(tag <name>)`, and ctl merge creates that tag on the
+# whose version is a git tag ends its line with `(tag <name>)`, and landing.sh creates that tag on the
 # landed commit. --dry-run prints the same and writes nothing. A project whose parts move on another
 # trigger, such as an engine's input hash, extends this step and records it in AGENTS.md § Exceptions.
 #
@@ -29,7 +29,7 @@
 # renames a released version's tag. --newest prints the highest version any of the part's tags holds,
 # on any commit, or nothing before its first. --previous prints the highest tagged version below the
 # checkout's, where a release's notes start, or nothing before the second release. They write nothing. The
-# release workflows call them, so a workflow and ctl merge read a version in one way (the
+# release workflows call them, so a workflow and fastgate merge read a version in one way (the
 # project-release skill). --parts prints each part's name, one per line.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"

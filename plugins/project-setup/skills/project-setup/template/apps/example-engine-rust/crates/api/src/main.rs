@@ -5,5 +5,5 @@
 // logs one warning at startup under FALSE: requests without a credential act as the reserved user.
 
 // Until that composition is written, main does nothing, so the workspace still compiles and the
-// gate's clippy, check and test rungs run on a fresh copy. A binary crate with no main does not build.
+// clippy and the tests run on a fresh copy. A binary crate with no main does not build.
 fn main() {}

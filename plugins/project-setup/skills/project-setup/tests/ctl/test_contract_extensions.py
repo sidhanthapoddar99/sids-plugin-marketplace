@@ -92,25 +92,3 @@ def test_example_app_requirements_are_targeted(app: str, expected: list[str]) ->
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == expected
-
-
-@pytest.mark.parametrize("worker", ["gate/lint.sh", "gate/typecheck.sh", "test/test.sh"])
-@pytest.mark.parametrize("broken", [False, True])
-def test_targeted_gate_activates_only_its_runtime(tmp_path: Path, worker: str, broken: bool) -> None:
-    scaffold(tmp_path)
-    fake_mise(tmp_path)
-    fake_tool(tmp_path, "bun", '[[ "$1" == --version ]] || exit 9' if broken else "")
-    frontend = tmp_path / "apps/example-single-web-app-vite"
-    frontend.mkdir(parents=True)
-    (frontend / "example.test.ts").write_text("")
-    result = subprocess.run(
-        ["/bin/bash", str(tmp_path / "scripts" / worker), "single"],
-        env={"PATH": str(tmp_path / "bin"), "HOME": str(tmp_path),
-             "CTL_ROOT": str(tmp_path), "NO_COLOR": "1"},
-        capture_output=True, text=True, check=False,
-    )
-    assert (result.returncode != 0) == broken, result.stdout + result.stderr
-    assert (tmp_path / "mise.calls").read_text().splitlines() == ["env -s bash"]
-    calls = (tmp_path / "tool.calls").read_text()
-    assert "bun|" in calls and "|run " in calls
-    assert all(line.startswith("bun|") for line in calls.splitlines())

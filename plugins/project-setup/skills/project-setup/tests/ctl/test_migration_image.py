@@ -201,11 +201,6 @@ def test_the_history_stays_in_public_when_a_migration_creates_a_schema_named_lik
     assert db.sql(histories) == "public._sqlx_migrations,t._sqlx_migrations"
 
 
-def test_the_test_database_migrates_with_the_same_search_path_as_the_migrate_service() -> None:
-    worker = (SKILL / "template/scripts/test/_test-database.sh").read_text()
-    assert MIGRATE_QUERY and f"$TEST_DATABASE_TEMPLATE?{MIGRATE_QUERY}\"" in worker
-
-
 def test_the_dry_run_prints_what_ctl_db_migrate_check_reads(db: Database) -> None:
     """migrate.sh check accepts only an empty report or `Can apply ` lines; anything else fails it."""
     db.put("10_start.sql", "CREATE TABLE a (id int);\n")

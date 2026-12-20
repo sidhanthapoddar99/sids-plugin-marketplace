@@ -81,7 +81,7 @@ def fold(text: str, columns: int) -> list[str]:
     return result.stdout.splitlines()
 
 
-@pytest.mark.parametrize("arguments", [("--help",), ("up", "--help"), ("gate", "--help")])
+@pytest.mark.parametrize("arguments", [("--help",), ("up", "--help"), ("worktree", "--help")])
 def test_help_in_a_narrow_terminal_fits_and_keeps_every_word(tmp_path: Path, arguments: tuple[str, ...]) -> None:
     root = project(tmp_path)
     code, output = in_terminal(root, 60, *arguments)

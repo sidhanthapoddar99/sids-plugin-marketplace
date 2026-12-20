@@ -82,3 +82,21 @@ require_tools() {
     }
   done
 }
+
+FASTGATE_INSTALL='curl -fsSL https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/main/install.sh | sh'
+
+# fastgate_state — say whether fastgate is installed and as new as min-version in fastgate.toml; 1 when
+# not. It only names the command to run, because one fastgate serves every project of this user, and
+# an update under another project's running tests is that user's call.
+fastgate_state() {
+  local need have
+  need=$(sed -nE 's/^min-version[[:space:]]*=[[:space:]]*"([0-9.]+)".*/\1/p' "$CTL_ROOT/fastgate.toml" 2>/dev/null | head -1)
+  if ! have=$(fastgate --version 2>/dev/null); then
+    warn "fastgate is not installed; it runs the tests and checks. Install it: $FASTGATE_INSTALL"; return 1
+  fi
+  have=${have##* }
+  if [[ -n $need && $(printf '%s\n' "$need" "${have%%-*}" | sort -V | tail -1) != "${have%%-*}" ]]; then
+    warn "fastgate $have is older than $need, which fastgate.toml needs. Update it: fastgate update"; return 1
+  fi
+  ok "fastgate $have"
+}

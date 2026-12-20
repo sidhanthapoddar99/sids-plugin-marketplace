@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # config/check.sh — `ctl check`. Conformance floor: the rules the layout and env contract impose.
-# Read-only. Prints every failure, exits non-zero if any. Runs as a gate rung too (gate/check.sh).
+# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a target too (.fastgate/boundaries/repo.toml).
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../worktree/_git.sh"
@@ -35,8 +35,9 @@ Rules
             200 lines, all of them together at most 32 KiB, and none holds a date (YYYY-MM-DD)
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
-  ladder    the 'Gate ladder' row in AGENTS.md lists the same rungs, in the same order, as RUNGS in
-            scripts/gate/all.sh — the audit reads the row and the gate runs the list, so they must agree
+  fastgate  fastgate.toml exists, and a target runs ctl check · once an app holds a manifest, [gate] without
+            names neither lint nor typecheck, and that target stands on the check rung, so an app is never
+            green with code nothing checked. AGENTS.md may record 'gate-without <rung>' as an exception
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —
             a linter run without its config reports only its defaults, and ruff's default has no complexity rule
@@ -213,17 +214,34 @@ while IFS= read -r problem; do fail "$problem"; done < <(source scripts/common/_
   || { echo "scripts/common/_template-core.sh is missing — copy scripts/common/ whole from the template"; exit; }; template_core_problems .)
 pass "scripts/common/ matches the template outside its [ADAPT] blocks"
 
-step "ladder"
-# The row is `| Gate ladder | \`lint typecheck test check\` |`: the first backtick span is the list.
-# RUNGS is the line `RUNGS=(lint typecheck test check)` in all.sh. Word lists, compared in order.
-if [[ -f AGENTS.md && -f scripts/gate/all.sh ]]; then
-  row=$(grep -E '^\| *Gate ladder *\|' AGENTS.md | head -1 | sed -E 's/^[^`]*`([^`]*)`.*/\1/' | xargs || true)
-  rungs=$(grep -E '^RUNGS=\(' scripts/gate/all.sh | head -1 | sed -E 's/^RUNGS=\(([^)]*)\).*/\1/' | xargs || true)
-  [[ -n $row ]]   || fail "AGENTS.md has no 'Gate ladder' row with a backticked rung list"
-  [[ -n $rungs ]] || fail "scripts/gate/all.sh has no RUNGS=(…) line"
-  if [[ -n $row && -n $rungs && $row != "$rungs" ]]; then fail "AGENTS.md Gate ladder row says '$row' but scripts/gate/all.sh RUNGS says '$rungs' — keep the two equal"; fi
-  pass "AGENTS.md Gate ladder row = RUNGS ($rungs)"
-else fail "AGENTS.md or scripts/gate/all.sh missing — the ladder has no record to compare"; fi
+step "fastgate"
+# toml_section <file> <table> — the lines of one table, without comments
+toml_section() {
+  awk -v want="[$2]" '/^[[:space:]]*\[/ { here = $0; sub(/^[[:space:]]+/, "", here); sub(/[[:space:]]*(#.*)?$/, "", here); on = (here == want); next }
+    on { sub(/[[:space:]]*#.*/, ""); print }' "$1"
+}
+if [[ ! -f fastgate.toml ]]; then fail "fastgate.toml missing — it holds the tests and checks; copy it with .fastgate/ from the template"
+else
+  contract="" contract_file=""
+  for f in .fastgate/boundaries/*.toml; do
+    [[ -f $f ]] || continue
+    while IFS= read -r target; do
+      body=$(toml_section "$f" "$target")
+      ! grep -qE 'command[[:space:]]*=[[:space:]]*\[[^]]*"(\./)?ctl"[[:space:]]*,[[:space:]]*"check"' <<< "${body//$'\n'/ }" || { contract=$body; contract_file="$f [$target]"; }
+    done < <(sed -nE 's/^[[:space:]]*\[(target\.[^]]+)\].*/\1/p' "$f")
+  done
+  [[ -n $contract_file ]] || fail "no target in .fastgate/boundaries/ runs ctl check, so the gate never proves this contract"
+  if (( ${#source_manifests[@]} )); then
+    without=$(toml_section fastgate.toml gate | tr '\n' ' ' | sed -nE 's/.*without[[:space:]]*=[[:space:]]*\[([^]]*)\].*/\1/p')
+    for rung in lint typecheck; do
+      [[ $without == *"\"$rung\""* ]] || continue
+      exception_recorded "gate-without $rung" || fail "fastgate.toml: [gate] without names $rung, but apps/ holds code — add each app's $rung unit (the fastgate skill's templates), then take $rung out"
+    done
+    [[ -z $contract_file ]] || grep -qE '^rung[[:space:]]*=[[:space:]]*"check"' <<< "$contract" \
+      || fail "$contract_file stands in for the tests — add the apps' test targets, then give it rung = \"check\""
+  fi
+  pass "ctl check is a fastgate target · no app goes unlinted or unchecked"
+fi
 
 step "lint config"
 # One config per ecosystem, beside the manifest, because a linter run without it reports only its
@@ -365,7 +383,7 @@ if (( have_env )); then
   else fail "an env file holds a reference ctl cannot resolve — ctl up and ctl dev would hand it on as text"; fi
   step "Rust settings (the RUST section holds values Cargo accepts)"
   if rust_env_apply; then pass "CTL_RUST_DEBUG is ${CTL_RUST_DEBUG:-empty, so Cargo.toml decides}"
-  else fail "ctl dev and ctl gate would stop on CTL_RUST_DEBUG (named above)"; fi
+  else fail "ctl dev would stop on CTL_RUST_DEBUG (named above)"; fi
   step "image tag (TAG is dev, auto, none, a commit or a version)"
   if image_tag_resolve; then pass "TAG gives the image tag $(image_tag_label)"
   else fail "every ctl verb would stop on TAG (named above)"; fi

@@ -551,6 +551,14 @@ def test_release_status_reports_each_part_its_tag_and_both_answers(tmp_path, reg
     assert result.returncode == 0, result.stderr
     assert "engine  crate  2.0.1  engine/v2.0.1  registry: published  release: no" in result.stdout
     assert ("/repos/acme/tool/releases/tags/engine/v2.0.1", "Bearer t") in registry.seen
+    # A version with no GitHub Release yet gets the steps of its release, with the branch that just landed.
+    assert "gh pr create --base main --head <branch> --title 'Release 2.0.1'" in result.stdout
+    git(root, "branch", "work")
+    result = ctl(root, "release", "status", env={"CRATES_URL": registry.url, "GITHUB_API_URL": registry.url})
+    assert "git push --follow-tags origin work" in result.stdout
+    registry.answers["/repos/acme/tool/releases/tags/engine/v2.0.1"] = (200, "{}")
+    result = ctl(root, "release", "status", env={"CRATES_URL": registry.url, "GITHUB_API_URL": registry.url})
+    assert "release: yes" in result.stdout and "pull request" not in result.stdout
 
 
 def test_release_status_names_what_it_cannot_tell_and_never_stops_on_it(tmp_path, registry):

@@ -35,12 +35,12 @@ usage() { print_help "worktree" "named worktrees on a fixed pool of warm slots u
                                  when the last trim is more than 7 days old
 
 create and remove refuse, and trim skips the slot, while anything ctl started there still runs: a
-process it recorded, a container of the slot's compose project, or a gate run.
+process it recorded, a container of the slot's compose project, or a fastgate run.
 
 Settings (the main tree's .env, WORKTREES section; a value set in the shell wins)
   WORKTREE_SLOTS       the most slots. Empty: 4
   WORKTREE_TRIM_DAYS   the trim's age in days. Empty: 7
-  WORKTREE_ONLY        1 or empty: ctl dev, gate and build refuse in the main tree. 0: off
+  WORKTREE_ONLY        1 or empty: ctl dev and ctl build refuse in the main tree. 0: off
 
 Terms
   main tree            the repository's main checkout, whatever branch it has checked out
@@ -57,7 +57,7 @@ wt_refuse_busy() {
   reasons=$(slot_busy "$WT_DIR/slot-$1") || return 0
   err "slot-$1${2:+ (branch $2)} is in use, so ctl worktree changed nothing:"
   while IFS= read -r line; do printf '  - %s\n' "$line" >&2; done <<< "$reasons"
-  die "stop it there first with ctl stop, which stops its dev apps and its containers, the data core included, or let the gate finish; then run the command again"
+  die "stop it there first with ctl stop, which stops its dev apps and its containers, the data core included, or let the fastgate run finish; then run the command again"
 }
 
 # wt_auto_trim — the weekly trim that create and remove run, so nobody has to remember it. Its

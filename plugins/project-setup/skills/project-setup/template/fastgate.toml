@@ -1,0 +1,36 @@
+# fastgate runs this repository's tests, linters, type checks and `ctl check`. This file holds the
+# project's settings; each .fastgate/boundaries/<name>.toml holds one part of the tree and the
+# targets that test it. Program, templates and guide: https://github.com/sidhanthapoddar99/fastgate
+# Before you change either, load the `fastgate` skill: it owns every rule about tests and checks.
+#
+# The template ships only `ctl check`. For each app you keep, add a boundary file from the skill's
+# `apps-stack` template, or from the template of the app's language.
+
+[general]
+min-version = "0.4.3"        # the release this config was written for; `ctl setup` names an older one
+
+[boundaries]
+docs = "exclude"             # Markdown and docs/ are no test input
+
+# Take a rung out when the first app's linter or type checker joins. `ctl check` fails an app whose
+# code no rung lints or type-checks.
+[gate]
+without = ["lint", "typecheck"]
+
+# `fastgate merge <branch>` lands a worktree branch: it merges, sets the versions, gates the merged
+# tree and moves the default branch. It never pushes. `fastgate merge <branch> -- --minor=<part>`
+# raises a minor number instead of a patch number.
+[merge]
+into = "main"                # [ADAPT] the default branch
+version = ["bash", "scripts/release/landing.sh", "version", "{base}"]
+after = ["bash", "scripts/release/landing.sh", "landed", "{commit}"]
+
+# A suite that needs PostgreSQL (Linux with Docker) runs on servers fastgate starts, never on the
+# development database. Uncomment this table and name it on the suite's target: `database = "app"`.
+# scripts/db/migrate-test.sh builds the schema with the migration image production runs.
+# [database.app]
+# image = "pgvector/pgvector:<version>"     # the image docker/compose.base.yaml gives postgres
+# schemas = ["app"]                         # any name but public; each copy renames it
+# inputs = ["apps/database/postgres/migrations/*.sql", "scripts/db/migrate-test.sh", "docker/compose.base.yaml"]
+# build-template = ["bash", "scripts/db/migrate-test.sh"]
+# build-env = { DATABASE_URL = "{url}" }

@@ -5,7 +5,7 @@
 # container health, host-process helpers, and prompts. Keeping it here is what lets
 # each worker stay short and look identical.
 #
-# Workers live at `scripts/<group>/<name>.sh`, group ∈ common | config | dev | container | db | admin | test | gate | worktree.
+# Workers live at `scripts/<group>/<name>.sh`, group ∈ common | config | dev | container | db | admin | release | test | worktree.
 # Add a worker with the preamble below, then wire one `run <group>/<name>` line into `ctl`.
 #
 # COMPOSE MODEL (a config + stackable modifiers + a service subset; no profiles, no override file):
@@ -369,8 +369,8 @@ require_env() {
   rust_env_apply || exit 1
   image_tag_resolve || exit 1
 }
-# rust_env_apply — hand the RUST section of the root .env to Cargo. require_env and the test
-# settings call it, because ctl dev and ctl gate start the Cargo commands ctl runs.
+# rust_env_apply — hand the RUST section of the root .env to Cargo. require_env calls it, because
+# ctl dev starts Cargo commands. fastgate reads no .env, so its builds follow Cargo.toml alone.
 # CTL_RUST_DEBUG becomes CARGO_PROFILE_DEV_DEBUG, which the test profile inherits. A
 # CARGO_PROFILE_DEV_DEBUG set in the shell wins, and an empty value leaves Cargo.toml to decide.
 # A value Cargo would refuse fails here, naming the key, because Cargo's own error names only its

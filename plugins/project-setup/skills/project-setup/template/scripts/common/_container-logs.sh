@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/common/_container-logs.sh — keep each container's logs before compose recreates or removes
-# it. SOURCE it after _lib.sh. references/18_logs.md owns the topic.
+# it. SOURCE it after _lib.sh.
 #
 # Docker keeps a container's logs only as long as the container. `ctl up` recreates a service whose
 # image or config changed, and `ctl down` and `ctl clean` remove the stack, and each deletes what the

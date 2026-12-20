@@ -18,7 +18,7 @@ usage() { print_help "release status" "each released part: its version here, its
   release    whether the GitHub Release of the tag exists
 
 A version that is new on both is what the next push of the default branch releases, once the
-gate passes in CI. A private registry or repository needs its token in the environment:
+gate passes in CI; below the list it prints the steps of that release. A private registry or repository needs its token in the environment:
 NPM_TOKEN, REGISTRY_USER and REGISTRY_PASSWORD, GH_TOKEN (else gh auth token, when gh is installed)." \
 "It asks the registries over the network and changes nothing."; }
 
@@ -48,6 +48,7 @@ ask() {
 }
 
 step "releases from .github/workflows/"
+new=()
 for f in "${files[@]}"; do
   part=$(workflow_env "$f" PART) kind=$(workflow_env "$f" RELEASE)
   if [[ -z $part || $part == *'<'* ]]; then warn "$f: PART is not filled in"; continue; fi
@@ -63,4 +64,18 @@ for f in "${files[@]}"; do
   if [[ -n $repo ]]; then release=$(ask github-release "$repo" "$tag"); else release="unknown (no GitHub origin remote)"; fi
   case $release in published) release=yes ;; new) release=no ;; esac
   say "  $part  $kind  $version  $tag  registry: $registry  release: $release"
+  [[ $release != no ]] || new+=("$part $version")
 done
+
+# Each release lands through a pull request: the public record people follow, with its CI result, and
+# the merge whose push starts the workflows. The branch that just landed still points at this commit.
+if (( ${#new[@]} )); then
+  default=$(git branch --show-current)
+  branch=$(git branch --points-at HEAD --format='%(refname:short)' | grep -vxF -e "$default" -e "(HEAD detached" | head -1 || true)
+  branch=${branch:-"<branch>"}
+  if (( ${#new[@]} == 1 )); then title="Release ${new[0]#* }"; else title="Release $(printf '%s, ' "${new[@]}" | sed 's/, $//')"; fi
+  step "to release it: a pull request, not a push of ${default:-the default branch}"
+  say "  1. in CHANGELOG.md, rename ## [Unreleased] to the new version and its date, then commit it on $branch"
+  say "  2. git push --follow-tags origin $branch, then: gh pr create --base ${default:-main} --head $branch --title '$title'"
+  say "  3. merge it with a merge commit; after the CI gate passes, the release workflows publish each new version and tag it"
+fi

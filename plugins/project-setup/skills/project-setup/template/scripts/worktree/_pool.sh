@@ -33,8 +33,6 @@ wt_setting() {
 worktree_guard() {
   local cmd=$1 arg only; shift
   for arg; do
-    # After the filter separator, even --help is a test name.
-    [[ $cmd != gate || ${1:-} != test || $arg != -- ]] || break
     ! is_help "$arg" || return 0
   done
   [[ $cmd != build || ( ${1:-} != start && ${1:-} != clean ) ]] || return 0
