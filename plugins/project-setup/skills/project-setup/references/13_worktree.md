@@ -97,7 +97,7 @@ Each slot keeps its own build folders. Three ways to share builds between slots 
 - A compiler cache such as sccache. It cannot share the workspace's own crates between checkouts either, and every miss writes each compiled piece twice. A warm slot gives the reuse with one copy.
 - Copy-on-write clones of a build folder. They would avoid both problems, but they need a filesystem such as btrfs or XFS, and many development disks use ext4.
 
-So never export one `CARGO_TARGET_DIR` for every checkout, and use no compiler cache. The `fastgate` skill holds the measurements. fastgate shares its own Rust test builds between worktrees, which is safe because it alone writes them.
+The `fastgate` skill holds the measurements. fastgate shares its own Rust test builds between worktrees, which is safe because it alone writes them.
 
 ## A slot's `.env`
 
@@ -154,9 +154,7 @@ The guard lets these through:
 
 `.env.template` ships `WORKTREE_ONLY=1`, and an empty value or a `.env` without the key means on too, so the default holds in an older `.env`. `0` turns the guard off. It accepts empty, `0` or `1`, and refuses any other value. A value set in the shell wins over `.env`, so one command runs unguarded with `WORKTREE_ONLY=0 ./ctl <verb>`. Outside a git checkout there is no worktree to work in, so nothing is guarded.
 
-Two kinds of checkout set it to `0`, because they have no slot to work in:
-- **CI.** A CI clone is a main tree with no `.worktrees/`, so its job sets `WORKTREE_ONLY=0`.
-- **A single checkout.** A repo whose user wants no slots records that in `AGENTS.md`.
+A CI job sets it to `0`, because a CI clone is a main tree with no slot to work in.
 
 ## Disk writes and wear
 

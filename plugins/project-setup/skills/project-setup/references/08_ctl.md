@@ -274,11 +274,12 @@ Runs directly, and as a fastgate target on every gate that has a change. It runs
 A repo copied before the template used fastgate has `scripts/gate/`, `ctl gate` and `ctl merge`. Move it in one branch, with the user's yes:
 
 1. Land or finish every open branch first. A branch with the old scripts holds a lock the new busy check does not read, so `ctl worktree remove` could free a slot where an old gate still runs.
-2. Copy the template to a staging folder and take from it `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, `scripts/release/`, `scripts/db/migrate-test.sh`, `fastgate.toml` and `.fastgate/`. Carry the repo's own `[ADAPT]` blocks and `VERSION_PARTS` over.
+2. Copy the template to a staging folder and take from it `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, `scripts/release/`, `scripts/db/migrate-test.sh`, `fastgate.toml` and `.fastgate/`. Carry over the repo's own verbs and their workers, its `[ADAPT]` blocks and its `VERSION_PARTS`.
 3. Delete `scripts/gate/`, `scripts/test/test.sh`, `scripts/test/_test-database.sh`, `scripts/release/merge.sh`, `scripts/common/_test-settings.sh`, and the TESTING section of `.env.template`.
 4. Load the `fastgate` skill. Turn each row of the old `scripts/gate/_targets.sh` into a boundary file. A rung the repo had added, such as `audit`, becomes a target.
-5. Replace `ctl gate` and `ctl merge` in `AGENTS.md`, the README, the hooks and the CI workflow. The template's `AGENTS.md` has the new text.
-6. Run `./ctl check`, `fastgate gate --all`, then one `fastgate merge`.
+5. A database suite reads `TEST_WORKER_DATABASE_URLS`, one URL per pytest-xdist worker, where it read `TEST_DATABASE_URL`. Copy the fixtures from `template/apps/example-api-python/tests/conftest.py`, and uncomment `[database.app]` in `fastgate.toml`.
+6. Replace `ctl gate` and `ctl merge` in `AGENTS.md`, the README, the hooks and the CI workflow. The template's `AGENTS.md` has the new text.
+7. Run `./ctl check`, `fastgate gate --all`, then one `fastgate merge`.
 
 ## `ctl manage` — the break-glass console
 
