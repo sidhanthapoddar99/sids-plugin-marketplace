@@ -1,10 +1,10 @@
 # Releases — versions, landing work, and what each release records
 
-A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and the one command that lands work: `ctl merge`. The gate it runs is `project-testing/references/03_test-speed-and-resources.md`'s; the image it ships is `10_production.md`'s. Which versions become releases, and how CI publishes them, is the `project-release` skill.
+A version tells people what an update risks. This page owns how a repo numbers its releases, when the number moves, and what this repo adds to the one command that lands work, `fastgate merge`. The gate it runs is the `fastgate` skill's; the image it ships is `10_production.md`'s. Which versions become releases, and how CI publishes them, is the `project-release` skill.
 
 ## The rule in one line
 
-Versions move once, when a branch lands on the default branch, and `ctl merge` moves them. No commit on a branch raises a version by hand, because a version names what people receive, and people receive a merge, not a commit.
+Versions move once, when a branch lands on the default branch, and `fastgate merge` moves them. No commit on a branch raises a version by hand, because a version names what people receive, and people receive a merge, not a commit.
 
 ## Numbering
 
@@ -18,26 +18,25 @@ A version is `<major>.<minor>.<patch>`, written bare in its manifest and shown t
 
 Every part to the right of the raised one becomes 0, as `1.4.2` becomes `1.5.0`, because readers compare versions part by part.
 
-A part gets a patch version when the branch changes one of its [shipping paths](#shipping-paths). The minor and major numbers are the person's call, given as `ctl merge <branch> --minor=<part>` or `--major=<part>` (the part may be left out when the repo has one), because only a person knows whether an update adds or breaks.
+A part gets a patch version when the branch changes one of its [shipping paths](#shipping-paths). The minor and major numbers are the person's call, given as `fastgate merge <branch> -- --minor=<part>` or `--major=<part>` (the part may be left out when the repo has one), because only a person knows whether an update adds or breaks.
 
-## `ctl merge <branch>`
+## `fastgate merge <branch>`
 
-The one way work reaches the default branch. In the worktree that holds `<branch>` it:
+The one way work reaches the default branch. Run it from any checkout of the repo. In the worktree that holds `<branch>` it:
 
-1. merges the default branch into `<branch>` when the branch does not already contain it. A conflict stops the run with nothing half merged;
-2. runs the version step, `scripts/release/versions.sh`, and commits what it sets as `Release: <versions>`;
-3. runs one gate, `ctl gate --delta <default branch>`, on the merged tree, with `CTL_MERGE=1` in its environment. A red gate stops the run. A gate that exits 3 stops it too, because a check could not run and proved nothing; the message says what the gate is missing. Either way nothing lands;
-4. fast-forwards the main tree's default branch to `<branch>`, and creates the tag of each part whose version is a git tag. Every other part's tag is made by its release workflow after it publishes (`project-release/references/01_releases.md`).
+1. merges the default branch into `<branch>`. A conflict stops it with nothing half merged;
+2. runs `[merge] version` from `fastgate.toml`, which is `landing.sh version`. That runs the version step below, and fastgate commits what it changed;
+3. gates the merged tree, and reuses every pass the merge did not affect. A red gate lands nothing, and neither does exit 3, because a check that could not run proved nothing;
+4. moves the default branch forward to that commit, then runs `[merge] after`, which is `landing.sh landed`. That makes the tag of each part whose version is a git tag. Every other part's tag is made by its release workflow after it publishes (`project-release/references/01_releases.md`).
 
-It never pushes, never rewrites a commit and fast-forwards only. `--dry-run` prints the plan and the versions it would set. In a repo with release workflows, its last lines name the release pull request the work lands through, because a release is never pushed straight to the default branch (`project-release/references/08_changelog-and-notes.md`).
+It never pushes and never rewrites a commit. Words after `--` go to the version step: `fastgate merge <branch> -- --minor=<part>`. The default branch's name is `into` under `[merge]`. How the merge itself behaves, its refusals and its exit codes: the `fastgate` skill. `ctl release status` then says which versions are new and prints the steps of their release, because in a repo with release workflows a release goes through a pull request and is never pushed straight to the default branch (`project-release/references/08_changelog-and-notes.md`).
 
 Why one command instead of steps in `AGENTS.md`:
 
-- Two branches that each passed the gate can still break each other, so the gate must run on the merged tree. Running it there once, and fast-forwarding, means the default branch holds exactly the tree that passed. A gate before the merge and another after it is the same check twice.
-- The gate records each tree it passed (`project-testing/references/03_test-speed-and-resources.md` § One run per tree), so `ctl merge` on a branch whose merged tree already passed costs no second run.
-- A rule an agent must remember drifts; a rule `ctl` runs does not. A version bump in every commit, a forgotten bump, and a gate run three times per merge are each a habit that comes back after it is fixed by hand.
+- Two branches that each passed the gate can still break each other, so the gate must run on the merged tree. Running it there once means the default branch holds exactly the tree that passed. A gate before the merge and another after it is the same check twice.
+- A rule an agent must remember drifts; a step a command runs does not. A version bump in every commit, a forgotten bump, and a gate run three times per merge are each a habit that comes back after it is fixed by hand.
 
-`CTL_MERGE=1` lets a project make a check strict only at merge time. Studio's engine ledger is the example: on a branch a changed engine is reported, and under `ctl merge` it must be recorded.
+A check that is strict only when work lands goes into `landing.sh version`, because that step runs in a merge and nowhere else. Studio's engine ledger is the example: on a branch a changed engine is reported, and in a merge it must be recorded.
 
 ## The version step
 
@@ -49,12 +48,12 @@ Why one command instead of steps in `AGENTS.md`:
 | `pyproject.toml` | `api apps/api/pyproject.toml` | `version` under `[project]` |
 | `Cargo.toml` | `engine apps/engine/Cargo.toml` | `version` under `[package]` or `[workspace.package]` |
 | a `VERSION` file | `worker apps/worker/VERSION` | the file's one line, `x.y.z`, for any language |
-| a git tag, as a Go module's | `cli tag:apps/cli/v apps/cli` | the newest tag `apps/cli/vx.y.z`; with none yet, it starts from `0.0.0`. `ctl merge` creates the next tag on the landed commit |
+| a git tag, as a Go module's | `cli tag:apps/cli/v apps/cli` | the newest tag `apps/cli/vx.y.z`; with none yet, it starts from `0.0.0`. `landing.sh` creates the next tag on the landed commit |
 | one version in several manifests | `product apps/api/pyproject.toml,apps/web/package.json apps` | every listed manifest, which must agree |
 
 The cases the step covers:
 
-- **No version yet.** An empty `VERSION_PARTS` sets none, and `ctl merge` adds no commit. A repo that publishes nothing can stay this way.
+- **No version yet.** An empty `VERSION_PARTS` sets none, and the merge adds no version commit. A repo that publishes nothing can stay this way.
 - **One version.** One line. `--minor` and `--major` need no part name.
 - **Several parts.** Each moves only when the branch changes one of its own paths, so a branch that touches the API raises the API and leaves the web app alone.
 - **A version raised by hand** on the branch is kept and printed with `(raised on the branch)`.
@@ -91,8 +90,8 @@ A version becomes a release when it leaves the repo: a registry has it, or a Git
 
 ## What each release records
 
-- A changelog entry per new version: what changed for people, and, for a speed or size change, the measured number with the commit that measured it. A released part writes it in `CHANGELOG.md` in the shape `project-release/references/08_changelog-and-notes.md` sets, because its GitHub Release is copied from it. A part that only deploys may keep a version log in the docs repo instead, as the brief records. `ctl merge` prints the reminder after a version moves.
-- A tooling change that ships no version, such as gate speed or build disk use, gets its own entry in the same log, so the effort is visible.
+- A changelog entry per new version: what changed for people, and, for a speed or size change, the measured number with the commit that measured it. A released part writes it in `CHANGELOG.md` in the shape `project-release/references/08_changelog-and-notes.md` sets, because its GitHub Release is copied from it. A part that only deploys may keep a version log in the docs repo instead, as the brief records. `ctl release status` prints the reminder while a version is new.
+- A tooling change that ships no version, such as test speed or build disk use, gets its own entry in the same log, so the effort is visible.
 - A released version never changes meaning: its ledger entries, fixtures and tags stay as they were released.
 
 ## Industry names

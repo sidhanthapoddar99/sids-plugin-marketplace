@@ -4,7 +4,7 @@
 # fill the [ADAPT] values, and record it in AGENTS.md (project-release references/05_images.md).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as ctl merge set it. A version already in the registry is never built again; the run only moves the
+# as the merge set it. A version already in the registry is never built again; the run only moves the
 # moving tags. So <version> always means the same bytes, and a consumer pins <version>@sha256:<digest>.
 #
 # Each platform builds on its own native runner, because a compiled image built under emulation takes

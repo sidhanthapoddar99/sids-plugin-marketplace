@@ -18,7 +18,7 @@ This page is the choice. How to build the thing chosen: `05_frontend.md`, `06_ba
 | agent-ks | Docs site and issue tracker | Owns `docs/`. |
 | lefthook | Git hooks. Optional | Lint on commit, tests on push. Joins when the user asks, usually at the second contributor. `ctl setup` runs `lefthook install` when `lefthook.yml` exists, or the hooks never fire. |
 
-Template: `template/.mise.toml`. Git hooks add `lefthook` (`project-testing/references/01_static-checks.md` § Git hooks).
+Template: `template/.mise.toml`. Git hooks add `lefthook` (the `fastgate` skill). fastgate itself is installed once per user, not through mise (`19_testing.md`).
 
 ## Frontend
 
@@ -81,7 +81,7 @@ Pick from the requirement, not from habit. Runtime state lives in `data/`, bind-
 | Notebooks | `apps/notebooks/`, a folder the project adds; the template does not carry it. Exploration only, never imported by an app (`01_layout.md` § Inside `apps/`). |
 | Data, checkpoints, outputs | `data/`. Gitignored by `data/.gitignore`. |
 | Environment | Exploration: one shared `uvenv` named env with broad ranges, because heavy GPU libraries are shared across experiments and hard-pinning torch causes CUDA mismatches. A root `uvenv-name` file names it; `ctl` activates it and fails loudly if missing. Exact reproducibility or a shipped model server: that piece becomes its own app with `pyproject.toml` + `uv.lock`; `uv pip compile` is the middle ground. |
-| Docker | Usually none for training. `ctl` keeps `dev` and `gate`, adds `train --config`, `eval --run`, `nb`, `data-prep`; drops `up`. |
+| Docker | Usually none for training. `ctl` keeps `dev`, adds `train --config`, `eval --run`, `nb`, `data-prep`; drops `up`. |
 | UI or API on top | A separate app. Never inside the training folder. |
 
 Remote training, spot instances, checkpoint resume, inference autoscaling and ML CI are out of scope here. Until a dedicated ML skill exists, decide them per project and record the decisions in `AGENTS.md`.

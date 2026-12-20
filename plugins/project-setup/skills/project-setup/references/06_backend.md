@@ -13,7 +13,7 @@ The language is chosen in `04_stack.md`; the env contract is `02_env.md`; routin
 | One auth dependency | Every route that needs a user takes it, so the `AUTH_ENABLED` rules run in one place. The loader reads the switch. The dependency calls the framework-free rules. `14_development-sign-in.md`. |
 | `X-Forwarded-*` trusted from the edge only | Never CORS middleware for our own frontend. |
 | Its own image | Non-root user, multi-stage, pinned base, no dev deps in the runtime stage, no `COPY .env*`. |
-| Its own suite | Unit tests beside the file, integration in `tests/` beside `app/`. `project-testing/references/02_dynamic-tests.md`. Layer rules are lint config: `project-testing/references/01_static-checks.md`. |
+| Its own suite | Unit tests beside the file, integration in `tests/` beside `app/`. Layer rules are lint config. The `fastgate` skill owns both. |
 
 ## Layout by size
 
@@ -173,6 +173,12 @@ user. `14_development-sign-in.md` owns their rules.
 ## The break-glass console
 
 `manager.py` at the backend root, run by `ctl manage`: operators and platform settings without the web auth flow. It imports the app's loader and `core/security.py`, never a router. Rules: `08_ctl.md`. Template: `template/apps/example-api-python/manager.py`.
+
+## Rust debug info
+
+The Rust example's `Cargo.toml` keeps line numbers for the workspace's own crates and no debug info for dependencies. Copy both profile sections into every Rust workspace, because full debug info is most of what each build writes to disk.
+
+`CTL_RUST_DEBUG` in the RUST section of `.env` changes the level for the builds `ctl dev` starts, with no edit to `Cargo.toml`. It takes `0`, `line-tables-only`, `limited` or `full`. Set `full` for a debugger session, so the debugger shows variables. `ctl` hands it to Cargo as `CARGO_PROFILE_DEV_DEBUG`; a value of that variable in the shell wins, and `ctl check` names a level Cargo would refuse. Leave it empty otherwise, because another level writes a second copy of every compiled crate into `target/`. fastgate reads no `.env`, so its test builds never change with it.
 
 ## Rust and WASM — opt-in
 

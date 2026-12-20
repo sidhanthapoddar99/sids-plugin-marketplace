@@ -5,7 +5,7 @@
 # references/07_desktop.md). A Tauri app ships with tauri-action instead.
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as ctl merge set it, and the release is the publish: a version whose release exists is never built
+# as the merge set it, and the release is the publish: a version whose release exists is never built
 # again, so a rerun is safe.
 #
 # Files: <part>-<version>-darwin-universal.dmg, <part>-<version>-windows-amd64.zip, and

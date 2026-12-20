@@ -4,7 +4,7 @@
 # (project-release references/03_packages.md § npm).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as ctl merge set it. A version the registry already has is never published again, so a rerun is
+# as the merge set it. A version the registry already has is never published again, so a rerun is
 # safe; then the run only makes sure the tag and the GitHub Release exist.
 #
 # npmjs.com packages here are public. A private package goes to GitHub Packages: set NPM_REGISTRY to

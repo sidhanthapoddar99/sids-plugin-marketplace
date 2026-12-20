@@ -1,6 +1,6 @@
 # Rust production builds — fast binaries, small WASM, and a server that builds them without filling its disk
 
-This page owns the release build of Rust and WebAssembly code and the image build that runs it. Development and test builds are `project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less; the watcher is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
+This page owns the release build of Rust and WebAssembly code and the image build that runs it. Debug info in development builds is `06_backend.md` § Rust debug info; test builds are the `fastgate` skill's; the watcher is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
 
 The numbers below were measured on one production workspace: two Rust servers and four Rust document engines that ship as both server modules and browser WASM, built on a 16-core server.
 
@@ -18,7 +18,7 @@ strip = "debuginfo"    # no debug info in the shipped binary; panics still name 
 
 - What it buys: the fastest code the compiler makes, and a smaller binary, because fat LTO and one codegen unit let the optimizer inline and drop code across crates.
 - What it costs: the last step of each binary's build, the fat LTO link, runs on one core. On the measured servers it took about 160 s and 95 s. That is why only release builds pay it; development and test builds keep Cargo's defaults.
-- Build this profile in the gate only when a test must run the bytes that ship, such as a WASM engine whose output the tests compare with a fixture. Then key each built module by its inputs and reuse it, as Studio keys its engines by their input hash, so a rerun costs nothing and only a changed engine pays the optimizer. On a Studio merge that raised four engine versions, their release builds took 104 s of a 215 s typecheck rung; on the next run of the same tree that rung took 15 s. A rung that only needs bindings or a module to load, and not the shipped bytes, builds the dev profile with `opt-level = 1` and incremental on.
+- Build this profile in the gate only when a test must run the bytes that ship, such as a WASM engine whose output the tests compare with a fixture. Then key each built module by its inputs and reuse it, as Studio keys its engines by their input hash, so a rerun costs nothing and only a changed engine pays the optimizer. On a Studio merge that raised four engine versions, their release builds took 104 s of a 215 s type check; on the next run of the same tree it took 15 s. A check that only needs bindings or a module to load, and not the shipped bytes, builds the dev profile with `opt-level = 1` and incremental on.
 - Use `opt-level = "s"` or `"z"` only when size matters more than speed, and only after you measure both, because the size gain is often smaller than the speed loss.
 - Keep `panic = "unwind"` (the default) for servers, so one panicking request does not take the process down. A WASM module that never catches a panic may set `panic = "abort"`; measure the size gain before you keep it.
 
@@ -76,7 +76,7 @@ USER app
 A Rust workspace writes many GB per build, and an SSD has a limited number of writes. Keep the writes down:
 
 - Release builds happen only in images, on the server; developers build dev and test profiles.
-- Development and test builds keep only line tables for the workspace's own crates and no debug info for dependencies (`project-testing/references/03_test-speed-and-resources.md`), which cut one measured edit's writes from 15.1 GB to 4.3 GB.
+- Development and test builds keep only line tables for the workspace's own crates and no debug info for dependencies, which cut one measured edit's writes from 15.1 GB to 4.3 GB.
 - Every worktree keeps its own warm `target/` in a slot (`13_worktree.md`), and `ctl worktree trim` deletes outputs no build used for a week.
 - The size limit on each image cache bounds what the server keeps.
 

@@ -28,7 +28,6 @@ Every kind of log gets its own folder, `$LOGS_DIR/<kind>/`, and nothing is writt
 | `deploy/` | Every deploy (`ctl up` with a deploy `TAG`) | One transcript per deploy, `<UTC YYYYmmdd-HHMMSS>-<tag>.log`, ending in `result: ok` or `result: failed (exit N)` (`08_ctl.md` § Deploy transcripts) | Every one; delete old ones by hand |
 | `containers/` | `ctl up`, `ctl down`, `ctl clean` | Each container's own log, copied before compose recreates or removes the container: `<UTC YYYYmmdd-HHMMSS>/<service>.log.gz` (§ The container log archive) | `CONTAINER_LOGS_KEEP_DAYS`, 60 days by default |
 | `test_build/` | `ctl build save` | Frozen builds for a person's test pass, `build-<date>-<target>-<name>/` (`10_production.md`) | The newest 5, with `ctl build clean [--keep N]` |
-| `perf/` | `ctl gate perf` | Benchmark and load results, `<stamp>-<suite>.json` | Every one |
 | `backups/` | `ctl db backup` | `BACKUP_DIR`: one folder per backup, `<timestamp>/`, with the database dump and the object store's copy | Every one; a backup is deleted only on purpose |
 | `<service>/` | A service that writes its own log files | Its files, such as nginx's `access.log` and `error.log`, through a bind mount `${LOGS_DIR}/nginx:/var/log/nginx` | The service's own rotation |
 

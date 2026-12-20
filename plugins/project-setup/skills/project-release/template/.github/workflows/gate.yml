@@ -1,4 +1,4 @@
-# gate — the CI gate: the ladder a person runs with ctl gate, on a clean machine, for every pull
+# gate — the CI gate: the checks a person runs with fastgate gate, on a clean machine, for every pull
 # request and every push to the default branch. The release workflows start only after it passes on
 # the default branch. Copy it with the project-release skill's scripts/add.sh on the user's word and
 # record it in AGENTS.md (project-release references/02_ci-gate.md).
@@ -24,6 +24,7 @@ concurrency:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}   # the repo's .mise.toml has an [env] block
   WORKTREE_ONLY: "0"                                   # a CI clone is a main tree with no slots
+  FASTGATE_GUARD: "off"                                # a runner has no user systemd for fastgate's memory guard
 
 jobs:
   gate:
@@ -43,6 +44,13 @@ jobs:
       # (references/07_desktop.md). Uncomment both lines.
       # - name: Install GPUI's build packages
       #   run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config cmake clang libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan1
+      # The version fastgate.toml was written for, so a new fastgate release never changes a run.
+      - name: Install fastgate
+        run: |
+          version=$(sed -nE 's/^min-version[[:space:]]*=[[:space:]]*"([0-9.]+)".*/\1/p' fastgate.toml)
+          [[ -n $version ]] || { echo "::error::fastgate.toml sets no min-version"; exit 1; }
+          curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Set up the repo
         run: ./ctl setup
       - name: Run the gate
@@ -53,8 +61,8 @@ jobs:
         run: |
           # A pull request is checked against its target branch, a push against the commit the branch
           # held before it. A base CI cannot find, such as a new branch or a force push, checks all.
-          if [[ $EVENT == pull_request ]]; then exec ./ctl gate --delta "origin/$BASE_REF"; fi
+          if [[ $EVENT == pull_request ]]; then exec fastgate gate --delta "origin/$BASE_REF"; fi
           if [[ $EVENT == push && ! $BEFORE =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            exec ./ctl gate --delta "$BEFORE"
+            exec fastgate gate --delta "$BEFORE"
           fi
-          exec ./ctl gate --all
+          exec fastgate gate --all

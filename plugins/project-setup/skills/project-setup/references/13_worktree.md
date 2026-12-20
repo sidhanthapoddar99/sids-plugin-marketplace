@@ -12,7 +12,7 @@ Template: `template/scripts/worktree/` (`worktree.sh` and its helpers), the guar
 | Slot | A git worktree at `.worktrees/slot-<n>`. Its path never changes, and nothing deletes it. |
 | Free, taken | A free slot has a detached HEAD. A taken slot is on a branch. |
 | Name | A branch name. Git's own worktree list is the one record of which slot holds which branch. |
-| Busy | Something `ctl` started in the slot still runs: a recorded process, a container of the slot's stack, or a gate run. |
+| Busy | Something `ctl` started in the slot still runs: a recorded process, a container of the slot's stack, or a fastgate run. |
 
 ## The layout
 
@@ -38,14 +38,14 @@ cd "$(ctl worktree create feat/login)"   # create prints only the slot's path, .
 ctl setup                                # only on a new slot's first use: installs its dependencies
 ctl dev                                  # work, test and commit here, as in any checkout
 ctl stop                                 # stop the slot's dev apps and its containers
-ctl merge feat/login                     # merge main in, set versions, one gate here, fast-forward main
-git push origin main                     # when the person asks: ctl merge never pushes
+fastgate merge feat/login                # merge main in, set versions, one gate here, move main forward
+git push origin main                     # when the person asks: the merge never pushes
 ctl worktree remove feat/login           # frees slot-1; the branch and the builds stay
 ```
 
 Pull before `create`, because `create` starts a new branch from the main tree's HEAD, and a stale main tree gives a stale branch. A freed slot has no branch checked out, and that is the pool's only free mark. So never park a placeholder branch in a free slot: the pool then counts the slot as taken, and `create` adds a slot or refuses once every slot is taken.
 
-`ctl merge` runs its gate in the slot, because a gate writes build outputs, and with `WORKTREE_ONLY=1` the main tree runs none. It then fast-forwards the main tree, so the main tree gets exactly the gated tree (`15_releases.md`). `remove` refuses while the slot's containers run, so `ctl stop` comes first: the data core outlives `ctl dev` on purpose.
+`fastgate merge` gates in the slot, because a gate writes build outputs there and reuses its warm builds. It then moves the main tree to the commit that passed, so the main tree gets exactly the tree the gate checked.
 
 ## The commands
 
@@ -54,7 +54,7 @@ Pull before `create`, because `create` starts a new branch from the main tree's 
 | `ctl worktree create <name> [--from <ref>]` | Takes the lowest free slot, or adds one up to `WORKTREE_SLOTS`. Puts it on branch `<name>`: the existing branch, or a new one from `<ref>`, by default the main tree's HEAD. Prints the slot's path, the one to work in. On a slot's first use, writes its `.env` (§ A slot's `.env`). | The name is no valid branch name. `--from` names an existing branch. The branch is checked out elsewhere. The lowest free slot has changes or is busy. Every slot is taken. The slot's `.env` cannot be made safe. Git does not ignore `.worktrees/`. |
 | `ctl worktree list` | Shows each slot: its branch or `free`, clean or dirty, merged into the main tree or not, the size of its builds, and its last checkout or commit. Warns about a worktree outside `.worktrees/`. | Never refuses. It exits 1 when the pool breaks the state rule below. |
 | `ctl worktree remove <name>` | Detaches the HEAD of the slot that holds branch `<name>`, so the slot is free. Keeps the branch, the slot and its builds. | The worktree has uncommitted changes or untracked files git does not ignore. The branch's work is not in the main tree's HEAD. The slot is busy. |
-| `ctl worktree trim [--days N] [--dry-run]` | In every slot, deletes Cargo outputs that no build used for N days (§ The trim). `--dry-run` only counts. | Never refuses a slot. It skips a slot where a process `ctl` started or a gate still runs, and a profile Cargo is building in, and names each. |
+| `ctl worktree trim [--days N] [--dry-run]` | In every slot, deletes Cargo outputs that no build used for N days (§ The trim). `--dry-run` only counts. | Never refuses a slot. It skips a slot where a process `ctl` started or a fastgate run still works, and a profile Cargo is building in, and names each. |
 
 `remove` has no force option, because a freed slot goes to the next `create`, so its work must already be in the main tree. `remove` keeps the branch, because deleting a branch stays a person's call.
 
@@ -88,8 +88,7 @@ The pool's state rule: every `slot-<n>` folder is a worktree git lists. Every co
 `ctl` and `scripts/common/_lib.sh` set `CTL_ROOT` with `pwd -P`, the physical path. A person may still reach a checkout through a symlink of their own. Every path that `ctl` writes down must stay one path:
 - Cargo's outputs and the paths baked into them;
 - the `project` file of each process record under `LOGS_DIR/run/`, which `ctl stop` compares with `CTL_ROOT`;
-- the compose working-directory label, which `ctl stop` matches;
-- the `checkout=` line of the gate lock, which the busy check compares.
+- the compose working-directory label, which `ctl stop` matches.
 
 ## One build folder per slot
 
@@ -98,7 +97,7 @@ Each slot keeps its own build folders. Three ways to share builds between slots 
 - A compiler cache such as sccache. It cannot share the workspace's own crates between checkouts either, and every miss writes each compiled piece twice. A warm slot gives the reuse with one copy.
 - Copy-on-write clones of a build folder. They would avoid both problems, but they need a filesystem such as btrfs or XFS, and many development disks use ext4.
 
-`project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less holds the two resulting rules, no shared `CARGO_TARGET_DIR` and no compiler cache, with their measurements.
+So never export one `CARGO_TARGET_DIR` for every checkout, and use no compiler cache. The `fastgate` skill holds the measurements. fastgate shares its own Rust test builds between worktrees, which is safe because it alone writes them.
 
 ## A slot's `.env`
 
@@ -122,12 +121,12 @@ An absolute storage path is legal in the main tree, for example on a deployment 
 
 ## Busy slots
 
-`create` and `remove` refuse a busy slot, because switching a branch under a running stack, dev loop or gate breaks it. One shared function, `slot_busy` in `_busy.sh`, judges three things by `ctl`'s own records:
+`create` and `remove` refuse a busy slot, because switching a branch under a running stack, dev loop or test run breaks it. One shared function, `slot_busy` in `_busy.sh`, judges three things, each by its own record:
 - **Processes.** A process recorded under the slot's `LOGS_DIR/run/` that may still run: the records `ctl dev` and `ctl build start` write and `ctl stop` reads. A record `ctl` cannot verify counts too: a link, a record that names another checkout, or a live PID with no start time. `ctl dev db stop` refuses on the same check, `process_live_records` in `scripts/common/_process.sh`. The busy check reads the slot's own `.env` with the caller's storage keys unset, because a caller that `ctl` started elsewhere exports its own absolute paths.
-- **The gate.** A gate that waits or runs in the slot. Every gate run holds `ctl-gate.lock` in its checkout's git folder from before its wait to its end, and the busy check tests it with an exclusive `flock` that never waits. A waiting gate counts, because a branch switch before it starts would make it check the wrong branch. For a branch whose scripts predate that file, the check falls back to the gate lock that the slot's `scripts/gate/_lock.sh` names, tested with a shared `flock` that never waits and never writes. A held lock counts when it lies inside the slot, when its `checkout=` line names the slot, or when it has no `checkout=` line, because then `ctl` cannot tell whose it is.
+- **fastgate.** A run, a gate or a merge in the slot. fastgate holds `fastgate-checkout.lock` in the checkout's git folder to its end, a gate alone and several runs together. The busy check tries an exclusive `flock` on it that never waits, so it fails while either is there. The file stays behind when nothing runs, and only a held lock counts.
 - **Containers.** Running containers of the slot's compose project. When Docker is missing or stopped, no container can run. Any other Docker failure counts as busy, because `ctl` cannot tell.
 
-The trim skips a slot only for its processes and its gate, because those read and write build outputs. A container runs from an image and reads no build output, and the data core outlives `ctl dev` on purpose, so a running data core never holds a slot's trim back.
+The trim skips a slot only for its processes and its fastgate runs, because those read and write build outputs. A container runs from an image and reads no build output, and the data core outlives `ctl dev` on purpose, so a running data core never holds a slot's trim back.
 
 ## The trim
 
@@ -135,15 +134,15 @@ Cargo never deletes an old output, so a slot that lives for good keeps every bui
 - **Where.** Only the entries of `deps/`, `build/`, `.fingerprint/` and `incremental/` inside a Cargo profile folder, `<target>/<profile>` or `<target>/<triple>/<profile>`, beside the `CACHEDIR.TAG` that Cargo writes. Never sources, `.env`, `data/`, `logs/`, `node_modules/` or `.venv/`, and never a profile's own files, such as an uplifted binary.
 - **What counts as used.** An entry goes when the newest read and the newest write of everything in it are older than `WORKTREE_TRIM_DAYS`. A folder counts only its writes, because walking it, as `du` or `ctl worktree list` does, sets its read time. On a disk mounted with `noatime`, reads are never recorded, so only writes count. That costs extra rebuilds, never a wrong result.
 - **When.** By hand, or on its own: `create` and `remove` run it when the last trim is more than 7 days old, so nobody has to remember it and no system timer is installed. A failed weekly trim never undoes the command that ran it.
-- **Safety.** A slot where a process `ctl` started or a gate still runs is skipped whole, and its containers do not count (§ Busy slots). A profile whose `.cargo-lock` a running Cargo holds is skipped too, because a build outside `ctl`, such as an editor's `cargo check`, may be writing there. The trim holds that lock while it deletes, so no Cargo build starts there halfway.
+- **Safety.** A slot where a process `ctl` started or a fastgate run still works is skipped whole, and its containers do not count (§ Busy slots). A profile whose `.cargo-lock` a running Cargo holds is skipped too, because a build outside `ctl`, such as an editor's `cargo check`, may be writing there. The trim holds that lock while it deletes, so no Cargo build starts there halfway.
 - **Cost.** Cargo rebuilds a unit whose output or fingerprint is missing, so a trimmed entry costs one rebuild and nothing else.
 
 The trim covers the slots only. In the main tree, `ctl clean rust` removes the debug builds.
 
 ## The main-tree guard
 
-`ctl dev`, `ctl gate` and `ctl build` refuse in the main tree and point at `ctl worktree create`. The guard is on by default, because a build in the main tree costs twice:
-- **Time.** The main tree's build folders fall behind while the work happens in slots, so a build there recompiles most of the dependency graph. On Studio, one gate in the main tree took 836 s, where the same kind of gate in a warm slot took 340 s; Cargo recompiled 345 crates in the typecheck rung alone, third-party crates among them.
+`ctl dev` and `ctl build` refuse in the main tree and point at `ctl worktree create`. Nothing stops fastgate there, so running it only in a slot is a rule of the brief. The guard is on by default, because a build in the main tree costs twice:
+- **Time.** The main tree's build folders fall behind while the work happens in slots, so a build there recompiles most of the dependency graph. On Studio, one gate in the main tree took 836 s, where the same kind of gate in a warm slot took 340 s; Cargo recompiled 345 crates for the type check alone, third-party crates among them.
 - **Disk.** Each build folder in the main tree is a second full set of outputs beside the slots', often several GB per Rust app.
 
 The guard lets these through:
@@ -155,15 +154,15 @@ The guard lets these through:
 
 `.env.template` ships `WORKTREE_ONLY=1`, and an empty value or a `.env` without the key means on too, so the default holds in an older `.env`. `0` turns the guard off. It accepts empty, `0` or `1`, and refuses any other value. A value set in the shell wins over `.env`, so one command runs unguarded with `WORKTREE_ONLY=0 ./ctl <verb>`. Outside a git checkout there is no worktree to work in, so nothing is guarded.
 
-Two checkouts set it to `0`, because they have no slot to work in:
-- **CI.** A CI clone is a main tree with no `.worktrees/`, so its job runs `WORKTREE_ONLY=0 ./ctl gate --delta <base>` (`project-testing/references/01_static-checks.md`).
-- **A bootstrap's first gate.** The copied template is not committed yet, so no slot can check it out; the bootstrap runs that one gate with `WORKTREE_ONLY=0` (`SKILL.md`, Bootstrapping, step 8).
+Two kinds of checkout set it to `0`, because they have no slot to work in:
+- **CI.** A CI clone is a main tree with no `.worktrees/`, so its job sets `WORKTREE_ONLY=0`.
+- **A single checkout.** A repo whose user wants no slots records that in `AGENTS.md`.
 
 ## Disk writes and wear
 
 A solid-state drive is rated for a fixed amount of data written. On a machine that builds Rust all day, build folders are most of what it writes: on the measured machine, daily writes reached several hundred GB, and a drive rated for 100 TB written wears out within months at that rate. Two parts of the template keep writes down, and they work together:
 - **Warm slots** turn each new branch into an incremental build, where a fresh worktree path pays a cold build. On the measured Rust workspace, a cold test build wrote 25.1 GB with full debug info.
-- **The Rust debug profile** shrinks what each incremental build writes, because Cargo rewrites each test binary whole after an edit, and debug info made most of each binary. On the same workspace, one test edit wrote 15.1 GB with full debug info and 4.3 GB with the profile. The settings are in `project-testing/references/03_test-speed-and-resources.md` § Rust builds that write less.
+- **The Rust debug profile** shrinks what each incremental build writes, because Cargo rewrites each test binary whole after an edit, and debug info made most of each binary. On the same workspace, one test edit wrote 15.1 GB with full debug info and 4.3 GB with the profile. `apps/example-engine-rust/Cargo.toml` holds the profile.
 
 The trim then bounds what an idle slot keeps. To check a drive, read field 7 of `/sys/block/<device>/stat`, the 512-byte sectors written since boot, which needs no root. `smartctl -A` reports the drive's lifetime writes and wear.
 
@@ -180,7 +179,7 @@ To convert one:
 3. Move its `.env` aside, because it still has the main tree's ports. The next `create` that takes the free slot writes a fresh one; a taken slot needs its ports edited by hand.
 4. Delete its `target/`, `node_modules/` and `.venv/` folders, then run `ctl setup` in it.
 
-A gate can pass on stale paths and break later on the first rung that reaches them, so rebuild everything that holds the old path, not only what the last run tripped on.
+A check can pass on stale paths and a later one break on them, so rebuild everything that holds the old path, not only what the last run tripped on.
 
 ## Known limits
 

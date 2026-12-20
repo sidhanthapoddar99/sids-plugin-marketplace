@@ -85,14 +85,14 @@ A desktop app runs on a person's machine, where there is no `.env` and no `confi
   opt-level = 2   # dependencies, GPUI among them, built once and fast to run; the app's own code stays quick to rebuild
   ```
 
-- Linux needs GPUI's system packages to build (Wayland, X11, xkbcommon, fontconfig). `ctl setup` does not install system packages, so a developer on Linux installs the list in `project-release/references/07_desktop.md` once, and the gate's CI job installs it too.
+- Linux needs GPUI's system packages to build (Wayland, X11, xkbcommon, fontconfig). `ctl setup` does not install system packages, so a developer on Linux installs the list in `project-release/references/07_desktop.md` once, and the CI gate installs it too.
 
 ## Testing it
 
-- The app is a Rust row in `GATE_TARGETS` (`project-testing`): clippy, `cargo check`, `cargo test`.
+- The app gets a boundary file with a Rust target, as any Rust app does (the `fastgate` skill): clippy, the type check and the tests.
 - `#[gpui::test]` runs a test with a `TestAppContext`, a GPUI with no window and no GPU, so a test drives entities and views and simulates keys on any CI runner.
 - Test the entities in `app/` hardest, because the behaviour lives there. A view's test checks what it shows for a given state and which action a key sends.
-- The gate builds for Linux only. The macOS and Windows builds first compile in the release workflow, so run it by hand (`gh workflow run release-desktop.yml`) after a change to platform code, before the version that carries it.
+- The CI gate builds for Linux only. The macOS and Windows builds first compile in the release workflow, so run it by hand (`gh workflow run release-desktop.yml`) after a change to platform code, before the version that carries it.
 
 ## Tauri, when it is chosen
 

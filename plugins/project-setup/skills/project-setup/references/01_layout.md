@@ -32,7 +32,7 @@ Every repo takes this shape. A repo with one app and a repo with five apps look 
 │   ├── database/               # committed DB config, one folder per engine (postgres/, neo4j/, redis/, seaweedfs/)
 │   ├── notebooks/              # exploration notebooks. Never imported by an app
 │   └── .dockerignore           # the frontend image builds with context ./apps; root ignores do not apply
-├── scripts/                    # ctl workers: common/ config/ dev/ container/ db/ admin/ test/ gate/ worktree/
+├── scripts/                    # ctl workers: common/ config/ dev/ container/ db/ admin/ release/ test/ worktree/
 ├── docker/                     # compose.<config> (base db dev) · compose.m.<modifier> · presets.yaml
 ├── data/                       # DATA_DIR, ${BASE_DIR}/data: engine mounts, datasets, uploads
 │   └── .gitignore              #   `**` and `!.gitignore`
@@ -45,14 +45,14 @@ Every repo takes this shape. A repo with one app and a repo with five apps look 
 ├── .mise.toml                  # tool version contract
 ├── .gitignore
 ├── .dockerignore
-├── lefthook.yml                # optional: git hooks that call ctl. project-testing/references/01_static-checks.md
+├── lefthook.yml                # optional: git hooks that call fastgate
 ├── ctl                         # the single entrypoint. Thin router into scripts/
 ├── AGENTS.md                   # the agent brief
 ├── README.md
 └── LICENSE
 ```
 
-The template is an instance of this tree: `template/`. Copy it, delete what the product does not need. Its app folders carry the stack in their names (`example-api-python`) to label the examples; a real project uses role names. It ships no lock files (every dependency is `<version>`); `ctl setup` creates them. `docs/`, `notebooks/`, desktop and mobile are absent because a folder exists only when used. `memory/`, `lefthook.yml` and an `e2e/` folder are optional: each joins a repo when the user asks, as its row below, `project-testing/references/01_static-checks.md` § Git hooks and `project-testing/references/02_dynamic-tests.md` § The browser suite say.
+The template is an instance of this tree: `template/`. Copy it, delete what the product does not need. Its app folders carry the stack in their names (`example-api-python`) to label the examples; a real project uses role names. It ships no lock files (every dependency is `<version>`); `ctl setup` creates them. `docs/`, `notebooks/`, desktop and mobile are absent because a folder exists only when used. `memory/`, `lefthook.yml` and an `e2e/` folder are optional: each joins a repo when the user asks, as its row below and the `fastgate` skill say.
 
 ## Placement rules
 
@@ -74,7 +74,7 @@ The root holds config, the brief, and folders. Never loose code. Before creating
 | `.gitignore` / `.dockerignore` | Ignore lists | Curated per ecosystem present. Tool config that spans the whole repo (`knip.json`) may sit at root; lint config for one ecosystem sits in the app (`biome.json`, `.oxlintrc.json`, `ruff` in `pyproject.toml`). |
 | `ctl` | The single entrypoint | Thin router into `scripts/`. |
 | `AGENTS.md` | The agent brief | Records the repo's choices and working rules. |
-| `lefthook.yml` | Optional. Git hooks | Every hook calls `ctl` (`ctl gate lint --staged`, `ctl gate test`), never a tool directly. |
+| `lefthook.yml` | Optional. Git hooks | Every hook calls `fastgate`, never a tool directly. The `fastgate` skill holds the file to copy. |
 | `README.md` / `LICENSE` | | |
 
 > No workspace. `package.json`, `bun.lock`, `pnpm-workspace.yaml` never live in the root, in `apps/`, or directly in a group folder (the static-frontend group, `apps/packages/`). Each app and each package owns its own manifest and lock, because a workspace hoists dependencies and then no app can be lifted out or built alone. `ctl check` fails on it. This page is the home of the rule; the tripwire in `11_conventions.md` and the check in `08_ctl.md` point here.

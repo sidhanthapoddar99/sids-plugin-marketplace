@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.36.0
+
+**Breaking: fastgate now runs a repo's tests, linters, type checks and merges.** `ctl gate`, `ctl merge` and the `project-testing` skill are gone. The `fastgate` plugin, in this marketplace, owns everything they did. A repo made from an older template keeps working as it is; `08_ctl.md` § Moving a repo from `ctl gate` to fastgate has the steps to move it.
+
+- **The template ships `fastgate.toml` and `.fastgate/`.** They need fastgate 0.4.3. The one boundary they hold runs `ctl check`; each app adds its own. `ctl check` fails a repo whose apps hold code while `[gate] without` still leaves out lint or type checks, so no app passes unchecked.
+- **`fastgate merge <branch>` lands work.** `scripts/release/landing.sh` gives it this repo's two steps: the version step before the gate, and the tags of `tag:` parts once the branch has landed. `ctl release status` now prints the steps of a release, which `ctl merge` printed before.
+- **A database suite runs on servers fastgate starts.** `scripts/db/migrate-test.sh` builds the test database with the migration image production runs. The API example's `tests/conftest.py` gives each pytest-xdist worker its own database from `TEST_WORKER_DATABASE_URLS`.
+- **`ctl` names a missing or old fastgate** in `ctl setup` and `ctl status`, with the command to run. It installs nothing, because every project of the user shares that program. `ctl --help` lists the common fastgate commands.
+- **`ctl worktree` sees a running fastgate.** A slot where one works counts as busy.
+- **Removed from the template:** `scripts/gate/`, `scripts/test/test.sh`, `scripts/test/_test-database.sh`, `scripts/release/merge.sh`, `scripts/common/_test-settings.sh`, and the TESTING section of `.env.template` (`TEST_CPUS`, `TEST_BUILD_JOBS`, `TEST_MEMORY`, `TEST_DB_WORKERS`). The browser suite's stack stays, as `bash scripts/test/e2e.sh`.
+- **One basic page on testing, `19_testing.md`:** what each kind of check proves, and what fastgate is. How to use it is the fastgate skill's.
+- **`gate.yml` runs `fastgate gate`** with the fastgate version `min-version` names.
+- On Claude Code this plugin now installs the `fastgate` plugin with it. On Codex, install it beside this one.
+
 ## 0.35.0
 
 - **What a release says has a page: `project-release/references/08_changelog-and-notes.md`.** It sets the `CHANGELOG.md` shape (Keep a Changelog: `## [x.y.z] - date`, the sections Added, Changed, Deprecated, Removed, Fixed and Security, compare links), one line per bullet because a GitHub Release shows every newline, outcome-first wording with issue links, the release pull request's title and body, and why every release lands through a pull request. `01_releases.md`, `15_releases.md` and both `SKILL.md` files point to it.
@@ -32,7 +46,7 @@
 
 ## 0.32.0
 
-- **Exit 3 means "could not run", and it is never green.** A check that could not run, such as a suite whose outside checkout `.env` does not name, read as red before: the ladder stopped there and named no missing input. The template's gate, test and merge scripts now treat it as its own outcome, carried over from a product made from the template. See [the rung contract](skills/project-testing/references/01_static-checks.md#the-rung-contract).
+- **Exit 3 means "could not run", and it is never green.** A check that could not run, such as a suite whose outside checkout `.env` does not name, read as red before: the ladder stopped there and named no missing input. The template's gate, test and merge scripts now treat it as its own outcome, carried over from a product made from the template.
   - **`worker` rows in `scripts/gate/_targets.sh`.** A row marked `worker` runs its project worker, `scripts/test/<name>.sh`, instead of the ecosystem's runner. Exit 0 passed, 3 could not run, any other code failed. `ctl gate test` names each suite that could not run and exits 3. A `worker` row takes no test name filter, and a missing script stops the run before any suite.
   - **`ctl gate` runs the rest of the ladder after a rung exits 3**, keeps no receipt for that rung or the run, and ends with exit 3 and `gate NOT green`.
   - **`ctl merge` lands nothing when the gate exits 3**, and says the gate could not run all of its checks, not that it is red.

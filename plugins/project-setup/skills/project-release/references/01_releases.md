@@ -4,24 +4,24 @@ This page owns what counts as a release, who makes a tag, how a project adds a w
 
 ## The rule in one line
 
-`ctl merge` sets a version, the release pull request merges into the default branch, the gate passes in CI, and a release workflow publishes each part whose version is new. Only then does it create the part's git tag and its GitHub Release. So a tag always names something people can get.
+`fastgate merge` sets a version, the release pull request merges into the default branch, the gate passes in CI, and a release workflow publishes each part whose version is new. Only then does it create the part's git tag and its GitHub Release. So a tag always names something people can get.
 
 ## Versions, tags and releases
 
 | Word | What it is | Who makes it |
 |---|---|---|
-| version | the number in a part's manifest, moved when work lands (`project-setup/references/15_releases.md`) | `ctl merge` |
+| version | the number in a part's manifest, moved when work lands (`project-setup/references/15_releases.md`) | `fastgate merge` |
 | release | a version that leaves the repo: in a registry, or as files on a GitHub Release | a release workflow |
 | tag | the git tag of a release: `v<x.y.z>` for the part `PRODUCT_PART` names, `<prefix><x.y.z>` for a `tag:` part, and `<part>/v<x.y.z>` for every other part (`08_changelog-and-notes.md` § The tag) | the release workflow, after it publishes |
 | GitHub Release | the release's page on GitHub: the changelog section, GitHub's "What's Changed" list and compare link, and the files when the part ships files | the same workflow, with the tag |
 
 - Every version of a part that has a release workflow is released, because the workflow runs on every push of the default branch. Several merges pushed at once release only the newest version. The versions between them are never published, and that is fine, because nobody received them. Releases never go back: a run whose version is lower than one the part has tagged already, because its gate finished late or was re-run, is `superseded` and publishes nothing.
-- A part that only deploys from source, such as a backend the server builds (`project-setup/references/10_production.md`), has versions and no releases. It gets no tag, because its version is in the `Release:` commit that `ctl merge` made, and `git log --grep '^Release:'` finds it.
-- A `tag:` part, such as a Go module, is the exception: its version is the tag, so `ctl merge` creates the tag, and the person pushes it with `git push --follow-tags`. Go needs nothing more, because the Go proxy reads the tag. A Go CLI with binaries also takes `release-files.yml`, which then finds the tag and adds the GitHub Release.
+- A part that only deploys from source, such as a backend the server builds (`project-setup/references/10_production.md`), has versions and no releases. It gets no tag, because its version is in the commit that `fastgate merge` made, and `git log --grep '^Set the versions'` finds it.
+- A `tag:` part, such as a Go module, is the exception: its version is the tag, so `fastgate merge` creates the tag, and the person pushes it with `git push --follow-tags`. Go needs nothing more, because the Go proxy reads the tag. A Go CLI with binaries also takes `release-files.yml`, which then finds the tag and adds the GitHub Release.
 - The tag goes on the commit the gate passed, named by `RELEASE_SHA` in the job, because GitHub sets `GITHUB_SHA` itself, and under `workflow_run` that is the newest commit, not the one being released.
 - The tag name comes from `scripts/release/versions.sh --tag <part>`. Only the part `PRODUCT_PART` names has a tag without its name, and every other part's tag carries it even in a repo with one part, so adding a part never renames a released version's tag, which would make the next run see that version as new and release it again.
 
-Why the workflow tags, and not `ctl merge`:
+Why the workflow tags, and not `fastgate merge`:
 
 - A tag made before publishing names a version that may never reach the registry, when the publish fails. A tag made after it never does.
 - GitHub starts no workflow for tags when more than three are pushed at once, so a tag-triggered release can silently not happen. A push of the default branch always starts the gate.
@@ -33,11 +33,11 @@ No `ctl` verb publishes. Publishing runs in CI, where the registries trust the w
 
 | Verb | Does |
 |---|---|
-| `ctl merge` | sets each part's version and commits it (`project-setup/references/15_releases.md`). With release workflows in the repo, its last lines name the release pull request to open, with its title |
-| `ctl release status` | for each release workflow: the part's version in this checkout, its tag, whether the registry has that version, and whether its GitHub Release exists. A version new on both is what the next merge of a release pull request releases. It reads and asks; it changes nothing |
+| `fastgate merge` | sets each part's version and commits it (`project-setup/references/15_releases.md`) |
+| `ctl release status` | for each release workflow: the part's version in this checkout, its tag, whether the registry has that version, and whether its GitHub Release exists. A version new on both is what the next merge of a release pull request releases. It reads and asks; it changes nothing. For a version that is new, it prints the steps of the release pull request, with its title |
 | `ctl check` | its `releases` rule: each release workflow names a `PART` that `VERSION_PARTS` lists and a `RELEASE` kind, with no `<placeholder>` left in its env, and every action in `.github/workflows/` is pinned to a full commit |
 
-The workflows and `ctl release status` call the same scripts in `scripts/release/`, which ship with every copy of the project-setup template, so a workflow reads a version the way `ctl merge` does:
+The workflows and `ctl release status` call the same scripts in `scripts/release/`, which ship with every copy of the project-setup template, so a workflow reads a version the way `fastgate merge` does:
 
 | Script | Does |
 |---|---|
@@ -85,7 +85,7 @@ The registries' setup cannot be tested without publishing, so run a new release 
 
 ## When a release is bad
 
-A published version is never replaced, so the fix is always a new version. Land the fix with `ctl merge`, which raises the patch number, and push. Then mark the bad version, so nobody new installs it:
+A published version is never replaced, so the fix is always a new version. Land the fix with `fastgate merge`, which raises the patch number, and push. Then mark the bad version, so nobody new installs it:
 
 | Where | Do | Effect |
 |---|---|---|

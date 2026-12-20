@@ -11,7 +11,7 @@ paths = [
 ]
 
 # `ctl check` reads the whole tree, the ignored .env, the storage folders and Docker, which no stored
-# pass can notice, so it runs on every gate. It stands in for the tests until the first app has some,
+# pass can notice, so every gate with a change runs it. It stands in for the tests until the first app has some,
 # because a gate with no test target cannot pass. Then uncomment `rung`.
 [target.repo-contract]
 description = "The repository's layout and settings"

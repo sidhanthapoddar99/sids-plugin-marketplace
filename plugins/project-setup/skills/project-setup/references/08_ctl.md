@@ -36,7 +36,7 @@ For a template copy, `verify` then lists each file of `ctl` and `scripts/` that 
 
 ### The template core in every repo
 
-`scripts/common/template-core.sha256` lists each shared helper with the SHA-256 of its text. `ctl check` compares the helpers with it as its `template core` rule, so the `check` rung fails a helper edited after the copy, such as a `jq` call replaced by hand-written parsing. `scripts/common/_template-core.sh` holds the comparison, and `verify` runs the same code against the skill's own manifest.
+`scripts/common/template-core.sha256` lists each shared helper with the SHA-256 of its text. `ctl check` compares the helpers with it as its `template core` rule, so the gate fails a helper edited after the copy, such as a `jq` call replaced by hand-written parsing. `scripts/common/_template-core.sh` holds the comparison, and `verify` runs the same code against the skill's own manifest.
 
 An `[ADAPT]` block is left out of the digest, so a project sets its knobs freely. A block starts at a line that begins with `# [ADAPT]`. It takes the comment lines under that line and the code lines after them, and ends at the next blank line or the next comment line after its code. An indented `# [ADAPT]` comment starts no block, so a knob belongs at column 0, as `ENV_MISSING` in `_lib.sh` is. A change to any other line is recorded as an exception.
 
@@ -59,15 +59,15 @@ A repo whose `ctl` is not the template's is adopted only when the user says yes,
 
    | Old verb | Becomes |
    |---|---|
-   | The same job as a template verb: `setup`, `check`, `status`, `dev`, `gate`, `up`, `build` and the rest of § Verbs | That template verb. Map a standalone test verb to `gate test`. Port only project-specific commands into the worker's `[ADAPT]` points. |
+   | The same job as a template verb: `setup`, `check`, `status`, `dev`, `up`, `build` and the rest of § Verbs | That template verb. Port only project-specific commands into the worker's `[ADAPT]` points. |
    | A project job with no template verb, such as `train` or `notebook` | A new worker `scripts/<group>/<name>.sh` with the preamble and `--help`, plus one `run` line and one help row in `ctl` (§ Extending the copied router). |
-   | A second name for a job that already has one, such as `model-gate` beside `gate` | Deleted. The template name stays. |
+   | A second name for a job that already has one, such as `start` beside `up` | Deleted. The template name stays. |
    | A verb that only prints that its work moved or ended | Deleted. |
 
-3. Move the logic out of the old router. An exported variable becomes a key in `.env.template`, or a line in the one worker that needs it. A loop over rungs is `ctl gate`. A script under `scripts/` in another language moves into the app that owns it, or is rewritten in Bash or TypeScript (§ Scripting languages).
+3. Move the logic out of the old router. An exported variable becomes a key in `.env.template`, or a line in the one worker that needs it. A test, lint or type-check verb, and a loop over them, becomes fastgate targets (the `fastgate` skill). A script under `scripts/` in another language moves into the app that owns it, or is rewritten in Bash or TypeScript (§ Scripting languages).
 4. Delete the old `ctl` and `scripts/`, because git history keeps them and a second router is drift. Move `ctl` and `scripts/` from the stage into the repo. From the stage, take what the kept workers need: `.mise.toml` and `.env.template`, merged by hand with the repo's values, and `docker/` when the repo runs containers. Then apply the delete table in `00_bootstrapping.md` for what the repo does not have. A repo with no engines follows § Without a data core.
 5. Add the mapped workers. Record in `AGENTS.md` each old verb with what it became, so people find their commands, and each exception.
-6. Run `mise trust`, `./ctl setup env`, `./ctl check`, `./ctl setup`, `./ctl gate`, then `verify`. Report the verb map, the verdict and each exit code.
+6. Run `mise trust`, `./ctl setup env`, `./ctl check`, `./ctl setup`, `fastgate gate --all`, then `verify`. Report the verb map, the verdict and each exit code.
 
 ## Extending the copied router
 
@@ -112,17 +112,8 @@ are a separate suite and are not installed by CTL.
 | | `db backup`, `db restore <dir>` | Dump to `${BACKUP_DIR}/<timestamp>/`; load back. With SeaweedFS in the data core, a backup also copies its store cold (`seaweedfs.tar`), and refuses while an app container or a `ctl dev` process runs, so the objects match the dump; `--no-objects` skips the copy and says the result is not recoverable. Restore validates the PostgreSQL archive and the object archive before mutation and refuses while configured app containers or recorded host processes run. |
 | Administration | `manage ops <list\|create\|disable\|enable\|reset-password\|lockout>` | Operator accounts, without the web auth flow. Below. |
 | | `manage settings <list\|get\|set>` | Platform settings, value parsed as JSON. |
-| Test | `gate test [app…]` | Every suite under the ladder lock, or only the named suites. A suite marked `db` gets its own throwaway PostgreSQL database. A suite marked `db workers` uses `TEST_DB_WORKERS` pytest-xdist workers, each with a server and database of its own. A suite marked `worker` runs its own `scripts/test/<name>.sh`, whose exit 3 means it could not run; `gate test` then names it and exits 3. See `project-testing/references/02_dynamic-tests.md`. |
-| | `gate test --changed [ref] [--dry-run]` | Run the suites that uncommitted changes reach. Give a ref to include changes since its merge base with HEAD. `--dry-run` lists the targets. |
-| | `gate test <app> -- <filter>` | Filter one app's suite by test name. The runner must report a passing test for the run to succeed. |
-| | `gate test e2e [--keep]` | Test a throwaway browser stack. `--keep` leaves it running for debugging. |
 | | `build save\|start\|clean` | Frozen test builds under `${LOGS_DIR}/test_build/`. `10_production.md`. |
-| Gates | `gate [--changed \| --delta <base> \| --all \| all] [--dry-run] [-q]` | The ladder: lint → typecheck → dead → audit → test → check → build → e2e, trimmed to the rungs `AGENTS.md` lists. The floor is `lint typecheck test check`. Plain `gate` checks what the uncommitted changes reach, `--delta <base>` the changes since a branch, a commit or a date-time, and `--all` or `all` everything. `--dry-run` prints the selection and runs nothing; it does not go with `--all`. `check` always runs, and the run names every rung and app it skipped. Stops at the first red, names every rung not reached. A green run records the tree it passed, and a later run on the same tree and base prints `already green` and runs nothing; `--rerun` runs it again. One run per user at a time, under a memory lid. `project-testing/references/01_static-checks.md`, `project-testing/references/03_test-speed-and-resources.md`. |
-| | `gate [static\|dynamic] [mode] [--cpus LIST] [--build-jobs N] [--memory SIZE]` | Override the TESTING settings in `.env` for one ladder run. A rung run by name takes none of these flags and reads the shell and `.env`. `project-testing/references/03_test-speed-and-resources.md`. |
-| | `gate static\|dynamic [-q]` | The listed rungs that read the code, or the ones that run it. Ladder order kept. |
-| | `gate <rung> [-q]` | Run one rung. `gate lint [app…] [--staged]`, `gate typecheck [app…]` and `gate test [app…]` accept app names. |
-| | `gate clones\|fuzz\|perf` | By name. Never in the ladder. |
-| Releases | `merge <branch> [--minor[=PART]] [--major[=PART]] [--dry-run]` | The one way a branch lands on the default branch. In the worktree that holds it: merge the default branch in, set the version of each part the branch changed (`VERSION_PARTS` in `scripts/release/versions.sh`) and commit them, run `gate --delta <default>` once with `CTL_MERGE=1`, then fast-forward the main tree. Lands nothing when the gate is red or exits 3. Never pushes. `15_releases.md`. |
+| Releases | `release status` | For each release workflow: the part's version here, its tag, and whether it is published. When a version is new, the steps of its release. The `project-release` skill. |
 | Configuration | `setup [--remove-unlisted]` | The env step of `setup env`, then toolchains installed and activated, then source-package dependencies and hooks installed. |
 | | `setup env [--remove-unlisted]` | The env step alone: `.env` created from its template or rebuilt in its shape with every value kept, declared local credentials generated and checked, storage folders created under `BASE_DIR`. Installs nothing. A key the template lacks is removed only on a yes in a terminal or with `--remove-unlisted`. `02_env.md` § Setting up `.env`. |
 | | `check` | The repo contract. Below. |
@@ -140,7 +131,7 @@ Constants that hold everywhere: root-relative paths with `--project-directory <r
 
 **The docker guard runs first, by name.** Every docker verb calls `require_docker` before its first compose call. It tells three faults apart: not installed, engine not running, compose plugin missing. Compose itself reports a dead engine as a config error, which is how an earlier `up.sh` printed "invalid modifier combination" for "Docker is not running". `ctl status` shows the same three states without dying.
 
-The `scripts/` groups are `common config dev container db admin test gate worktree`. A gate rung and its focused run share one implementation. Lint and typecheck run in their rung files. The test rung and the ladder call `scripts/test/test.sh` for the suites they select.
+The `scripts/` groups are `common config dev container db admin release test worktree`. `ctl` has no test, lint or merge verb: fastgate runs those, and `ctl --help` lists its common commands (`19_testing.md`). `scripts/test/` holds the frozen builds and the browser suite's stack, `bash scripts/test/e2e.sh [--keep]`. Give that script a `command` target that runs only by name, so `fastgate run e2e` starts it.
 
 ## Deploy transcripts
 
@@ -263,7 +254,7 @@ Docker targets must match both the resolved Compose project name and the exact p
 
 ## `ctl check` — the repo contract
 
-Runs directly, and as the `check` rung of the ladder. It runs every rule, prints every failure with its file, and exits 0 only when all of them passed, because a check that stops at the first red hides the second one and a check that prints an ok line under a failure teaches the reader to skip the output. This list is the one home of what it proves; `02_env.md`, `01_layout.md` and `11_conventions.md` point here. Worker: `template/scripts/config/check.sh`.
+Runs directly, and as a fastgate target on every gate that has a change. It runs every rule, prints every failure with its file, and exits 0 only when all of them passed, because a check that stops at the first red hides the second one and a check that prints an ok line under a failure teaches the reader to skip the output. This list is the one home of what it proves; `02_env.md`, `01_layout.md` and `11_conventions.md` point here. Worker: `template/scripts/config/check.sh`.
 
 - versions: no `<version>` placeholder in `.mise.toml` or an app manifest (`pyproject.toml`, `package.json`, `Cargo.toml`, `rust-toolchain.toml`, `go.mod`). A placeholder breaks every toolchain install, so `ctl setup` refuses to install while one remains.
 - env: `.env.template` exists, has unique keys and blank values for declared credential names and names containing a `_PASSWORD`, `_KEY` or `_SECRET` segment; every `${VAR}` in `apps/*/config.yaml` appears in that template; no secret literal in those config files; no tracked `config.local.yaml`; no tracked root `.env` or `.env.*` except `.env.template`. Grouping, browser exposure and per-service Docker keys require review.
@@ -271,12 +262,23 @@ Runs directly, and as the `check` rung of the ladder. It runs every rule, prints
 - layout: no `package.json`, `bun.lock` or `pnpm-workspace.yaml` at the root or directly in `apps/`; no folder under `apps/` that holds a manifest next to child folders with manifests, because that is a workspace. The root half is skipped when `AGENTS.md` records `root-manifest` under `## Exceptions to the standard layout` (`01_layout.md` § Exceptions).
 - brief: `AGENTS.md` exists at the repo root; every `AGENTS.md` has a `CLAUDE.md` beside it that is a plain file holding exactly `@AGENTS.md`, and every `CLAUDE.md` has an `AGENTS.md` beside it; each brief is under 200 lines, all of them together at most 32 KiB, and none holds a `YYYY-MM-DD` date, because a brief loads every session and holds current facts only (`11_conventions.md` § The agent brief).
 - template core: every shared helper in `scripts/common/` matches `scripts/common/template-core.sha256` outside its `[ADAPT]` blocks, unless `AGENTS.md` records `template-core <path>` under `## Exceptions to the standard layout` (§ Copy and verify).
-- ladder: the `Gate ladder` row in `AGENTS.md` lists the same rungs, in the same order, as `RUNGS` in `scripts/gate/all.sh`, because the audit reads the row and the gate runs the list.
+- fastgate: `fastgate.toml` exists, and a target in `.fastgate/boundaries/` runs `ctl check`. Once an app holds a manifest, `[gate] without` names neither `lint` nor `typecheck`, and that target has `rung = "check"`, because a gate that leaves them out passes an app nothing checked. A repo that leaves one out on purpose records `gate-without <rung>` under `## Exceptions to the standard layout`.
 - lint config: every app ships its linter config beside its manifest (`[tool.ruff]`, `.oxlintrc.json`, `clippy.toml`, `.golangci.yml`), because a linter without its config reports only its defaults.
 - source size, a warning: each source file in `ctl`, `apps/` or `scripts/` with more than 500 lines is named, because a file that long often holds more than one job (`11_conventions.md` § Caps and extraction). It never fails the check, because a long file can be the right shape. Generated files, `.d.ts` files and SQL do not count. A file that stays long on purpose is recorded as `size-cap <path>` under `## Exceptions to the standard layout`, which silences it.
 - doc pointers: no file in `ctl`, `apps/`, `scripts/` or `docker/` other than Markdown names a skill page (`references/NN_*.md`) or a tracker issue (`data/tasks/<date>-…`), because documentation points at code and never the reverse. A file that names one on purpose is recorded as `doc-pointer <path>`.
 - migrations: every `.sql` file directly in `apps/database/postgres/migrations/` is a migration, named `<version>_<description>.sql`, in lower case, digits and `_`, with a version no other file has, because SQLx reads the version from the name. Any other file there, such as a `README.md`, is not a migration and may change. No migration that is on the default branch is changed or deleted, in commits or in the working tree, because a database has applied it and SQLx refuses a changed file; a change is a new migration. A file the default branch does not have sorts after every file the default branch's tip has, because SQLx applies a pending file whatever its version, so an older-numbered file would run late on a database that already has the newer one. Create it again with `ctl db migrate new` to give it a new version.
 - compose: no `ports:` in any config (`compose.<name>.yaml`); no `../` in any compose file; every `${NAME}` inside the root .env file names a set key, with no cycle, because these are the values `ctl` hands compose and the apps (`02_env.md` rule 6); `docker compose config` validates every config alone, and every modifier fits at least one config, with the fit list printed because that is what `ctl up` offers, with the env loaded and resolved the way `ctl up` loads it. A modifier whose `MODIFIER_REQUIRES` keys are blank (`+public` before the public origin is uncommented) is skipped and named, the way `ctl up` refuses it. The compose validation is skipped, and says so, when docker is down or the env files are absent.
+
+## Moving a repo from `ctl gate` to fastgate
+
+A repo copied before the template used fastgate has `scripts/gate/`, `ctl gate` and `ctl merge`. Move it in one branch, with the user's yes:
+
+1. Land or finish every open branch first. A branch with the old scripts holds a lock the new busy check does not read, so `ctl worktree remove` could free a slot where an old gate still runs.
+2. Copy the template to a staging folder and take from it `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, `scripts/release/`, `scripts/db/migrate-test.sh`, `fastgate.toml` and `.fastgate/`. Carry the repo's own `[ADAPT]` blocks and `VERSION_PARTS` over.
+3. Delete `scripts/gate/`, `scripts/test/test.sh`, `scripts/test/_test-database.sh`, `scripts/release/merge.sh`, `scripts/common/_test-settings.sh`, and the TESTING section of `.env.template`.
+4. Load the `fastgate` skill. Turn each row of the old `scripts/gate/_targets.sh` into a boundary file. A rung the repo had added, such as `audit`, becomes a target.
+5. Replace `ctl gate` and `ctl merge` in `AGENTS.md`, the README, the hooks and the CI workflow. The template's `AGENTS.md` has the new text.
+6. Run `./ctl check`, `fastgate gate --all`, then one `fastgate merge`.
 
 ## `ctl manage` — the break-glass console
 

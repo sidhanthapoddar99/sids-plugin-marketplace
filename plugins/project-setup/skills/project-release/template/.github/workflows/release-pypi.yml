@@ -5,7 +5,7 @@
 # references/03_packages.md § PyPI).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as ctl merge set it. A version PyPI already has is never uploaded again, so a rerun is safe; then the
+# as the merge set it. A version PyPI already has is never uploaded again, so a rerun is safe; then the
 # run only makes sure the tag and the GitHub Release exist.
 name: release-pypi
 

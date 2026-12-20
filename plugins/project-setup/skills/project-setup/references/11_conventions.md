@@ -22,13 +22,13 @@ The brief is a contract, not a welcome note. Skills are not always loaded; the b
 
 | Section | Holds |
 |---|---|
-| Recorded choices | One table: layout shape (single frontend / group), backend role, identity planes, migration style, theme modes, protection tier, ladder rungs, source-only or published, CI and release workflows. Audits compare the repo against this table, not against the canon. A chosen variant is not drift. |
+| Recorded choices | One table: layout shape (single frontend / group), backend role, identity planes, migration style, theme modes, protection tier, checks beyond the four, source-only or published, CI and release workflows. Audits compare the repo against this table, not against the canon. A chosen variant is not drift. |
 | Skeletons | The resolved tree for this repo: which domains, which modules, which packages. Names, not placeholders. |
 | Tripwires | The numbers below, plus any this repo tightened. Crossing one obligates the restructure **or a deferral recorded in the tracker** (what, until when). Silent growth past a tripwire is the failure this section exists to catch. |
 | Styling | The typography allowlist and the emphasis weight, resolved; the precedence rule over `frontend-design` (`05_frontend.md`). |
 | Exceptions | Every departure from the standard layout, with its reason. An unrecorded exception is a defect. |
 | Stack | The table of picks with versions, and the reason for any addition to `04_stack.md`. |
-| Commands | A pointer to `ctl --help`, and the rules for green, the gate and the ladder. The verb list itself is not copied, because a copy drifts from the router. |
+| Commands | A pointer to `ctl --help`, and the rules for green and the gate. The verb list itself is not copied, because a copy drifts from the router. |
 | Escalation | "For any structural decision this brief does not cover, load the `project-setup` skill. Do not improvise a pattern inline." |
 
 In a multi-repo product each brief states the repo's one-sentence role and names its siblings; repo names are `<product>-<role>`, the prefix chosen at the first split.
@@ -37,7 +37,7 @@ In a multi-repo product each brief states the repo's one-sentence role and names
 
 Docs, plans, tracker issues and skill pages name the files, functions and lines they describe. Code does not name them back. A comment in code never says "see plan 12", "subtask 3.2", "`08_ctl.md`" or "the docs explain this". The code knows nothing about the documentation.
 
-Why: documentation moves, renumbers and gets deleted; a tracker issue closes; a skill page is renamed. A code comment that names one goes stale on the next reorganisation and nobody notices, because no test reads comments. The reverse link is cheap to keep: a doc that names `scripts/gate/_gate.sh` is checked every time someone opens it.
+Why: documentation moves, renumbers and gets deleted; a tracker issue closes; a skill page is renamed. A code comment that names one goes stale on the next reorganisation and nobody notices, because no test reads comments. The reverse link is cheap to keep: a doc that names `scripts/config/check.sh` is checked every time someone opens it.
 
 | Where | Rule |
 |---|---|
@@ -70,7 +70,7 @@ Code is placed by the scope that needs it, and a scope depends only inward. Same
 - **State lives at the narrowest scope that needs it.** Component state in the component, module state in the module, app state only for what every module reads (session, theme). Wider state re-renders more than it needs to.
 - **Providers of one kind are adapters.** `06_backend.md` § Domain slices holds the rule and its reason.
 
-These rules are the input to a lint rule. When one is broken a second time, write the rule; see "Layer rules are lint config" in `project-testing/references/01_static-checks.md`.
+These rules are the input to a lint rule. When one is broken a second time, write the rule; the `fastgate` skill shows how, per linter.
 
 ## Caps and extraction
 
@@ -85,6 +85,8 @@ These rules are the input to a lint rule. When one is broken a second time, writ
 | Styling | rule of two | The same utility combination twice → a primitive variant. |
 
 No catch-all folders: `helpers/`, `utils/`, `common/`, a global `types.ts`. `auth/helpers.py` is auth-scoped and fine; `shared/` exists only when three or more modules need it. Split vertically by module, never horizontally by kind.
+
+Complexity limits sit in each app's lint config, which the template ships: a cyclomatic complexity of 10 per function, and for TypeScript the limits oxlint has (depth 4, 80 lines per function, 5 parameters). Change a number only with the user, and record it in `AGENTS.md`, because a limit raised to pass one function stops guarding every other. Each `.oxlintrc.json` also turns off `unicorn/no-empty-file`, because the template's shape files hold only a comment and that rule counts them as empty.
 
 ## Naming
 
@@ -132,7 +134,7 @@ Each of these means a rule was broken somewhere else. Find that place.
 | `package.json` at the root or in `apps/` | no workspace (`01_layout.md`) |
 | a second nginx service | the `web` image is the edge |
 | `docker compose -f` in a README | `ctl` is the entrypoint |
-| a `tests/` folder at the root | tests live with the app (`project-testing/references/02_dynamic-tests.md`) |
+| a `tests/` folder at the root | tests live with the app (`19_testing.md`) |
 | `text-[13px]`, a hex in a `.tsx`, `var(--…)` in JSX | tokens and the stock scale (`05_frontend.md`) |
 | `fetch(` outside `src/lib/api/` | the api layer (`05_frontend.md`) |
 | `src/features/`, `src/pages/` in a Vite app, a module importing a sibling | the folder shape (`05_frontend.md`) |
@@ -157,5 +159,5 @@ Check the layers in this order and report every one of them, lowest first, becau
 5. Frontend and backend internals (`05_frontend.md`, `06_backend.md`)
 6. Security floor (`07_security.md`)
 7. Production settings (`10_production.md`)
-8. Verification: the ladder and the static rungs (`project-testing/references/01_static-checks.md`), test placement (`project-testing/references/02_dynamic-tests.md`), the review passes (`project-testing/references/04_review.md`)
+8. Verification: `fastgate.toml`, the boundary files, test placement and the review passes (`19_testing.md`, then the `fastgate` skill)
 9. This file.
