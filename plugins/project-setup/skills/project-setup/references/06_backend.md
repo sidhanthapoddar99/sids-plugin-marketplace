@@ -127,8 +127,7 @@ library, or a lock `ctl` holds around the run.
 SQLx names its history table, `_sqlx_migrations`, without a schema, so PostgreSQL's search path
 decides where it lives. The default path is `"$user", public`: once a migration creates a schema with
 the role's name, the next run creates a second, empty history in that schema and applies every file
-again. The `migrate` service's `DATABASE_URL`, and the test database's migration with it, therefore
-ends in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first.
+again. The `migrate` service's `DATABASE_URL` therefore ends in `?options=-c%20search_path%3Dpublic%2C%22%24user%22`, which puts `public` first.
 Keep that option on any URL that runs migrations. It is percent-encoded,
 so compose never reads `$user` as a variable.
 

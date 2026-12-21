@@ -52,7 +52,7 @@ Sources: [included usage](https://docs.github.com/en/billing/reference/product-u
 
 ## Not covered
 
-- Pre-releases (`1.4.0-rc.1`) and npm dist-tags other than `latest`. The version step makes only `x.y.z`.
+- Pre-releases (`1.4.0-rc.1`) and npm dist-tags other than `latest`. `plan.sh` takes only `x.y.z`.
 - A server that deploys by pulling published images instead of building. `ctl up` builds from source and refuses to pull a built service.
 - CI on another host, such as GitLab or a self-hosted runner. The scripts run anywhere; the workflow files are GitHub's.
 - Private Python and Rust registries.

@@ -4,7 +4,7 @@
 # (project-release references/03_packages.md § npm).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as the merge set it. A version the registry already has is never published again, so a rerun is
+# as its manifest holds it. A version the registry already has is never published again, so a rerun is
 # safe; then the run only makes sure the tag and the GitHub Release exist.
 #
 # npmjs.com packages here are public. A private package goes to GitHub Packages: set NPM_REGISTRY to
@@ -30,8 +30,11 @@ concurrency:
 
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
-  RELEASE: npm                      # what this file publishes; ctl release status and ctl check read it
+  PART: <part>                          # [ADAPT] the part's name, for the release's title and its files
+  # The tag is this and the version: <part>/v, or v for the product people know the repo by. Never change
+  # it after the first release, because CI would release that version again under the new name.
+  TAG_PREFIX: <part>/v                  # [ADAPT]
+  RELEASE: npm                      # what this file publishes; ctl check reads it
   DIR: apps/packages/<name>             # [ADAPT] the folder that holds the package's package.json
   NPM_REGISTRY: https://registry.npmjs.org   # [ADAPT] or https://npm.pkg.github.com
 
@@ -54,7 +57,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0             # a tag: part reads its version from the tags
+          fetch-depth: 0             # the plan reads the tags
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -64,13 +67,11 @@ jobs:
         env:
           NPM_TOKEN: ${{ github.token }}      # read access for GitHub Packages; npmjs.com ignores a public read
         run: |
-          version=$(bash scripts/release/versions.sh --current "$PART")
           name=$(jq -er .name "$DIR/package.json")
-          manifest=$(jq -er .version "$DIR/package.json")
-          [[ $manifest == "$version" ]] || { echo "::error::$DIR/package.json says $manifest, but $PART is $version; DIR names another part's package"; exit 1; }
+          version=$(jq -er .version "$DIR/package.json")
           [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          bash scripts/release/plan.sh "$PART" npm "$name" >> "$GITHUB_OUTPUT"
+          bash scripts/release/plan.sh "$TAG_PREFIX" "$version" npm "$name" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: plan
@@ -102,9 +103,10 @@ jobs:
         env:
           NPM_TOKEN: ${{ github.token }}
           NAME: ${{ needs.plan.outputs.name }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           [[ $NPM_REGISTRY == https://registry.npmjs.org ]] && unset NPM_TOKEN
-          bash scripts/release/plan.sh "$PART" npm "$NAME" | grep '^state=' >> "$GITHUB_OUTPUT"
+          bash scripts/release/plan.sh "$TAG_PREFIX" "$VERSION" npm "$NAME" | grep '^state=' >> "$GITHUB_OUTPUT"
       - if: steps.again.outputs.state == 'new'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -156,4 +158,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-        run: bash scripts/release/github-release.sh "$PART"   # [ADAPT] --changelog <file> for a part with its own
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash scripts/release/github-release.sh "$PART" "$TAG_PREFIX" "$VERSION"   # [ADAPT] --changelog <file> for a part with its own

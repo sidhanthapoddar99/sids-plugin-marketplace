@@ -1,6 +1,6 @@
 # Container images for other people to run
 
-This page owns `release-image.yml`: publishing a part as an image on ghcr.io, for both amd64 and arm64. Add it with `bash <skill folder>/scripts/add.sh image <part>`, then fill `IMAGE`, `CONTEXT`, `DOCKERFILE`, `DESCRIPTION` and `LICENSE`.
+This page owns `release-image.yml`: publishing a part as an image on ghcr.io, for both amd64 and arm64. Add it with `bash <skill folder>/scripts/add.sh image <part>`, then fill `MANIFEST` (the file that holds the version), `IMAGE`, `CONTEXT`, `DOCKERFILE`, `DESCRIPTION` and `LICENSE`.
 
 A project publishes an image only for other people to run, such as a tool image or a migration image. Its own deploy still builds from source on the server and pulls nothing (`project-setup/references/10_production.md` § The deploy), because a deploy that builds from the checkout cannot run an image that differs from its commit. `release-image.yml` is the shape the project-setup skill's own migration image uses (`project-setup/references/06_backend.md` § Migrations):
 

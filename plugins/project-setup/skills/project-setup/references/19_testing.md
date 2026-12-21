@@ -31,10 +31,9 @@ A review pass is different: a second person or model judges a finished state. `A
 
 | In the repo | Holds |
 |---|---|
-| `fastgate.toml` | Shipped as comments only: the steps to set fastgate up from its skill. Once set up, the project's settings, its targets and the steps of `fastgate merge` (`15_releases.md`) |
-| `scripts/db/migrate-test.sh` | Builds the test database with the migration image production runs |
+| `fastgate.toml` | Shipped as comments only: the steps to set fastgate up from its skill. Once set up, the project's settings and its targets |
 | `scripts/test/e2e.sh` | Brings up a throwaway stack for the browser suite |
 
-The config's shape is the `fastgate` skill's, so this skill ships none. fastgate does not depend on `ctl`, and database tests are fastgate's: it starts the server, builds the template database and gives each worker its copy, URL and search path. This repo adds only its own hooks, which `fastgate.toml`'s comments name: `scripts/release/landing.sh` around `fastgate merge`, and `scripts/db/migrate-test.sh`, which only runs the project's migrations, as a database's build step.
+The config's shape is the `fastgate` skill's, so this skill ships none. fastgate does not depend on `ctl`, and database tests are fastgate's: it starts the server, builds the template database and gives each worker its copy, URL and search path. The project names only its own migration command there, as the `fastgate` skill shows. `ctl db migrate` stays the migration for development and production.
 
 fastgate is installed once per user, not per project. `ctl setup` and `ctl status` say when it is missing or older than `fastgate.toml` needs, and print the command. Run that command only when the user agrees, because every project on the machine shares the program.

@@ -32,11 +32,11 @@ Rules:
 2. On crates.io, open the crate's settings, and add a trusted publisher: the owner, the repository, the workflow file name, and the environment if the workflow names one.
 3. Delete the API token.
 
-The plan checks that `CRATE` under `DIR` holds the part's version before it asks crates.io, so a wrong name stops the run instead of tagging a release that never happened. `cargo publish --locked` builds from `Cargo.lock`. A crate that never leaves the repo says `publish = false` (`project-setup/references/15_releases.md` § Packages), and run `cargo semver-checks` before choosing the version (`project-setup/references/15_releases.md`).
+The plan reads the version of the crate named `CRATE` under `DIR` before it asks crates.io, so a wrong name stops the run instead of tagging a release that never happened. `cargo publish --locked` builds from `Cargo.lock`. A crate that never leaves the repo says `publish = false` (`project-setup/references/15_releases.md` § Packages), and run `cargo semver-checks` before choosing the version (`project-setup/references/15_releases.md`).
 
 ## PyPI
 
-`release-pypi.yml` builds with `uv build` and uploads with `pypa/gh-action-pypi-publish`, which also signs each file with an attestation. The build and the upload are separate jobs, so the build's code never runs where a publish token can be minted. The plan checks that `DIR`'s `pyproject.toml` names `PROJECT` at the part's version, and the upload skips a file PyPI already has, because PyPI's cache can answer 404 just after an upload.
+`release-pypi.yml` builds with `uv build` and uploads with `pypa/gh-action-pypi-publish`, which also signs each file with an attestation. The build and the upload are separate jobs, so the build's code never runs where a publish token can be minted. The plan checks that `DIR`'s `pyproject.toml` names `PROJECT` and reads the version there, and the upload skips a file PyPI already has, because PyPI's cache can answer 404 just after an upload.
 
 1. On pypi.org, add a trusted publisher: the owner, the repository, the workflow file name, and the environment if the workflow names one. For a project that does not exist yet, add it as a pending publisher, and the first upload creates the project. A pending publisher does not reserve the name; someone who registers it first takes it.
 2. There is no step 2. PyPI needs no token at any point.

@@ -1,12 +1,12 @@
 # Changelog, release notes and the release pull request
 
-This page owns what a release tells people: the `CHANGELOG.md` entry, the text of the GitHub Release, the tag name people see, and the pull request each release lands through. How a version moves is `project-setup/references/15_releases.md`; how CI publishes it is `01_releases.md`. The shape follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), as herdr's releases do (https://github.com/herdrdev/herdr/releases).
+This page owns what a release tells people: the `CHANGELOG.md` entry, the text of the GitHub Release, the tag name people see, and the pull request each release lands through. How a version is raised is `project-setup/references/15_releases.md`; how CI publishes it is `01_releases.md`. The shape follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), as herdr's releases do (https://github.com/herdrdev/herdr/releases).
 
 ## The flow
 
-1. **On the branch**, write each change as a bullet under `## [Unreleased]` in `CHANGELOG.md`, in the commit that makes the change, because the author knows best what it changes for people.
-2. **`fastgate merge <branch>`** sets the version, gates the merged tree and moves the local default branch. `ctl release status` then prints the three steps below with the version filled in.
-3. **Rename `## [Unreleased]`** to `## [<version>] - <YYYY-MM-DD>`, add its compare link at the bottom and point the `[Unreleased]` link at the new tag (§ The changelog), put a new empty `## [Unreleased]` above it, and commit that on the branch.
+1. **On each branch**, write each change as a bullet under `## [Unreleased]` in `CHANGELOG.md`, in the commit that makes the change, because the author knows best what it changes for people.
+2. **Make the release commit** when the person asks for a release (`project-setup/references/15_releases.md` § The release commit). It raises the version. In the changelog it renames `## [Unreleased]` to `## [<version>] - <YYYY-MM-DD>`, adds its compare link at the bottom, points the `[Unreleased]` link at the new tag (§ The changelog), and puts a new empty `## [Unreleased]` above it.
+3. **`fastgate merge <branch>`** gates the merged tree and moves the local default branch.
 4. **Open the release pull request.** `git push --follow-tags origin <branch>`, then `gh pr create --base <default> --head <branch> --title 'Release <version>'`. The body is § The pull request. Then add the link it prints under the version's last section (§ Writing each bullet), commit, and push the branch again.
 5. **Merge it with a merge commit**, after its CI gate passes. The push of the default branch starts the release workflows. Each one publishes, then tags the merge commit and writes the GitHub Release from the changelog section (§ The GitHub Release). Then `git pull --ff-only` in the main checkout, because the merge commit is on GitHub only.
 
@@ -15,7 +15,7 @@ This page owns what a release tells people: the `CHANGELOG.md` entry, the text o
 - The pull request is the public record. People who follow a project read its pull requests and its releases, and GitHub's "What's Changed" list in each release is built from the pull requests merged since the last one. A push straight to the default branch leaves no entry in either.
 - It carries the CI result next to the change, and it closes the issues it fixes with `Closes #N`.
 - It holds even with one maintainer, because the readers are the people who use the project, not its reviewers.
-- Use a merge commit, not squash or rebase, because both rewrite the branch's commits: the version commit that `fastgate merge` made would leave the history, and the local default branch would no longer be an ancestor of GitHub's, so `git pull --ff-only` would fail.
+- Use a merge commit, not squash or rebase, because both rewrite the branch's commits: the release commit would leave the history, and the local default branch would no longer be an ancestor of GitHub's, so `git pull --ff-only` would fail.
 - One release pull request lands one version. Two versions pushed at once release only the newer one (`01_releases.md` § Versions, tags and releases), so the older one's changelog section would reach no GitHub Release.
 - A repo with no release workflow may still push its default branch, because nothing it lands reaches people as a release.
 
@@ -23,9 +23,9 @@ To make GitHub enforce it, protect the default branch: require a pull request, r
 
 ## The tag
 
-- The tag of the part that `PRODUCT_PART` names in `scripts/release/versions.sh` is `v<x.y.z>`, such as `v1.4.0`: the product people know the repo by. Set `PRODUCT_PART` before that part's first release. `versions.sh` refuses a part that already has `<part>/v` tags, because the next push would release its version a second time under the new name.
-- Every other part's tag is `<part>/v<x.y.z>`, such as `ui/v0.3.0`, so two parts never take the same tag. A `tag:` part, such as a Go module, uses its own prefix (`01_releases.md`).
-- The release workflow makes the tag, on the merge commit of the release pull request, after it publishes. Never create that tag by hand, because a tag must name something people can get. Only a `tag:` part's tag comes from `fastgate merge`, because its version is the tag.
+- The product people know the repo by has the tag `v<x.y.z>`, such as `v1.4.0`. Its release workflow says `TAG_PREFIX: v`. Set that before its first release (`01_releases.md` § Versions, tags and releases).
+- Every other part's tag is `<part>/v<x.y.z>`, such as `ui/v0.3.0`, so two parts never take the same tag. A Go module's tag starts with its folder, such as `apps/cli/v1.4.0`, because the Go proxy looks for it there.
+- The release workflow makes the tag, on the merge commit of the release pull request, after it publishes. Never create that tag by hand, because a tag must name something people can get. Only a Go module's tag is made by hand, on the landed release commit, because its version is the tag.
 
 ## The changelog
 
@@ -90,7 +90,7 @@ Pull request: [#40](https://github.com/acme/tool/pull/40)
 
 ## The pull request
 
-- The title is `Release <version>`, or `Release web 1.4.0, api 0.2.0` when several parts move. `ctl release status` prints it. Any other pull request describes its change in plain words.
+- The title is `Release <version>`, or `Release web 1.4.0, api 0.2.0` when several parts move. Any other pull request describes its change in plain words.
 - The body is the version's changelog section, the same Added, Changed, Deprecated, Removed, Fixed and Security bullets, one line each, then one `Closes #<n>` line for each issue it fixes, so GitHub closes them when it merges.
 
 ```markdown

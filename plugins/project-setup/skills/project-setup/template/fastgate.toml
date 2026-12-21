@@ -27,11 +27,10 @@
 #      template's .fastgate/ folder when it has one.
 #    - Prove it with `fastgate check`, then commit fastgate.toml and .fastgate/ together.
 #
-#    Then wire this template's own hooks into it:
-#    - `[merge]`: `version = ["bash", "scripts/release/landing.sh", "version", "{base}"]` and
-#      `after = ["bash", "scripts/release/landing.sh", "landed", "{commit}"]`.
-#    - A database: `build-template = ["bash", "scripts/db/migrate-test.sh"]`.
-#    And set `[general] min-version = "X.Y.Z"`, which must be at least 0.4.4.
+#    A project with database tests also names its own migration command there: the tool and the files
+#    production migrates with. The fastgate skill shows how, and so does fastgate's GitHub (step 5):
+#    `build-template` under `[database.<name>]` in fastgate 0.4.x, a resource file from 0.5.0.
+#    Set `[general] min-version = "X.Y.Z"`, which must be at least 0.4.4.
 #
 # 5. More: https://github.com/sidhanthapoddar99/fastgate (README § Install, and the skill under
 #    plugins/fastgate/skills/fastgate/).

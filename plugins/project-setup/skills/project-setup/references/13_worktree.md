@@ -38,7 +38,7 @@ cd "$(ctl worktree create feat/login)"   # create prints only the slot's path, .
 ctl setup                                # only on a new slot's first use: installs its dependencies
 ctl dev                                  # work, test and commit here, as in any checkout
 ctl stop                                 # stop the slot's dev apps and its containers
-fastgate merge feat/login                # merge main in, set versions, one gate here, move main forward
+fastgate merge feat/login                # merge main in, one gate here, move main forward
 git push origin main                     # when the person asks: the merge never pushes
 ctl worktree remove feat/login           # frees slot-1; the branch and the builds stay
 ```

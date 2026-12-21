@@ -4,8 +4,8 @@
 # references/04_binaries.md).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as the merge set it, and the release is the publish: a version whose release exists is never built
-# again, so a rerun is safe.
+# as its Cargo.toml holds it, or a Go part's newest tag. The release is the publish: a version whose
+# release exists is never built again, so a rerun is safe.
 #
 # Every file is named <part>-<version>-<os>-<arch>.tar.gz (.zip on Windows), with os linux, darwin or
 # windows and arch amd64 or arm64, and holds the program at its top. SHA256SUMS lists them all.
@@ -31,8 +31,11 @@ concurrency:
 
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
-  RELEASE: files                        # what this file publishes; ctl release status and ctl check read it
+  PART: <part>                          # [ADAPT] the part's name, for the release's title and its files
+  # The tag is this and the version: <part>/v, or v for the product people know the repo by. Never change
+  # it after the first release, because CI would release that version again under the new name.
+  TAG_PREFIX: <part>/v                  # [ADAPT]
+  RELEASE: files                        # what this file publishes; ctl check reads it
   TOOL: rust                            # [ADAPT] rust or go
   BIN: <program>                        # [ADAPT] the program's file name, without .exe
   DIR: apps/<app>                       # [ADAPT] the folder the build runs in: the crate, or the Go main package
@@ -54,7 +57,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0             # a tag: part reads its version from the tags
+          fetch-depth: 0             # the plan reads the tags
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -63,7 +66,20 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/release/plan.sh "$PART" github-release >> "$GITHUB_OUTPUT"
+        run: |
+          case $TOOL in
+            rust)
+              # The crate's own version: the one under DIR that builds BIN.
+              version=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg b "$BIN" 'first(.packages[] | select(any(.targets[]; .name == $b and (.kind | index("bin"))))) | .version') \
+                || { echo "::error::no crate under $DIR builds the program $BIN"; exit 1; } ;;
+            go)
+              # A Go module keeps no version in a file: its version is the newest tag this commit holds.
+              source scripts/release/_workflows.sh
+              version=$(tagged_versions "$TAG_PREFIX" --merged HEAD | tail -1)
+              [[ -n $version ]] || { echo "no tag of $TAG_PREFIX and a version yet, so there is nothing to release"; exit 0; } ;;
+            *) echo "::error::TOOL is '$TOOL'; rust or go"; exit 1 ;;
+          esac
+          bash scripts/release/plan.sh "$TAG_PREFIX" "$version" github-release >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -163,5 +179,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ needs.plan.outputs.version }}
         # A release that exists already needs no files. [ADAPT] --changelog <file> for a part with its own.
-        run: bash scripts/release/github-release.sh "$PART" dist/*
+        run: bash scripts/release/github-release.sh "$PART" "$TAG_PREFIX" "$VERSION" dist/*
