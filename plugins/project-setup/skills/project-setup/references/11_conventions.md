@@ -159,5 +159,5 @@ Check the layers in this order and report every one of them, lowest first, becau
 5. Frontend and backend internals (`05_frontend.md`, `06_backend.md`)
 6. Security floor (`07_security.md`)
 7. Production settings (`10_production.md`)
-8. Verification: `fastgate.toml`, the boundary files, test placement and the review passes (`19_testing.md`, then the `fastgate` skill)
+8. Verification: `fastgate.toml` and fastgate's config, test placement and the review passes (`19_testing.md`, then the `fastgate` skill)
 9. This file.

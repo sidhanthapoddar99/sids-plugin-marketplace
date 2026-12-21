@@ -17,10 +17,10 @@ def ctl(*arguments: str) -> subprocess.CompletedProcess[str]:
                           env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "NO_COLOR": "1"})
 
 
-def state(root: Path, version: str | None, need: str = "0.4.3") -> subprocess.CompletedProcess[str]:
+def state(root: Path, version: str | None, need: str = "0.4.3", config: str | None = None) -> subprocess.CompletedProcess[str]:
     tools = root / "bin"
     tools.mkdir()
-    (root / "fastgate.toml").write_text(f'[general]\nmin-version = "{need}"   # why\n')
+    (root / "fastgate.toml").write_text(config if config is not None else f'[general]\nmin-version = "{need}"   # why\n')
     if version:
         (tools / "fastgate").write_text(f"#!/bin/sh\necho 'fastgate {version}'\n")
         (tools / "fastgate").chmod(0o755)
@@ -60,3 +60,18 @@ def test_a_missing_fastgate_is_named_with_its_install_command(tmp_path: Path) ->
     result = state(tmp_path, None)
     assert result.returncode == 1
     assert "fastgate is not installed" in result.stderr and "install.sh" in result.stderr
+
+
+def test_a_fastgate_toml_not_set_up_is_a_warning_with_its_steps(tmp_path: Path) -> None:
+    result = state(tmp_path, "0.1.0", config=(TEMPLATE / "fastgate.toml").read_text())
+    assert result.returncode == 0, "setup is how a new repo starts, so this warns and does not fail"
+    assert "fastgate 0.1.0" in result.stdout
+    assert "fastgate.toml is not set up yet: follow the steps in its comments" in result.stderr
+
+
+def test_migrate_test_needs_the_url_and_the_container_fastgate_gives(tmp_path: Path) -> None:
+    script = TEMPLATE / "scripts/db/migrate-test.sh"
+    result = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=False,
+                            env={"PATH": os.environ["PATH"], "DATABASE_URL": "postgresql://u:p@127.0.0.1:5999/db"})
+    assert result.returncode == 1
+    assert "DATABASE_URL and DATABASE_CONTAINER are what fastgate gives build-template" in result.stderr

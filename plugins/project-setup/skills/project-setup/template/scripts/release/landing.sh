@@ -7,8 +7,8 @@
 #       the fastgate merge line arrive here.
 #   landing.sh landed <commit>
 #       in the main tree, once the default branch holds the gated commit: make the tag of each part
-#       whose version is a git tag, such as a Go module's. fastgate shows what this step prints only
-#       when it fails, so `ctl release status` holds the steps to a release.
+#       whose version is a git tag, such as a Go module's. fastgate shows what it prints, which ends
+#       with the next step: `ctl release status`.
 #
 # The second step must know what the first one set, so the first leaves a record in the shared git
 # folder, where git status never sees it. fastgate lands one merge at a time, so one record is enough.

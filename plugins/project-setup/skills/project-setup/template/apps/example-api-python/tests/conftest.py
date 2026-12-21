@@ -6,11 +6,10 @@ worker order. One server per worker, because Docker Desktop forwards only about 
 a second to one container.
 """
 
-import asyncio
 import os
 import re
 from collections.abc import AsyncIterator
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
@@ -41,26 +40,11 @@ async def connect(url: str) -> asyncpg.Connection:
         pytest.fail(f"cannot connect to the test database {where}: {reason}", pytrace=False)
 
 
-async def with_search_path(url: str) -> str:
-    """<url> with the schema the migrations filled as its search path. fastgate renames that schema
-    in every copy, and the one that holds sqlx's history table is it."""
-    connection = await connect(url)
-    try:
-        rows = await connection.fetch(
-            "SELECT schemaname FROM pg_tables WHERE tablename = '_sqlx_migrations'"
-        )
-    finally:
-        await connection.close()
-    if len(rows) != 1:
-        pytest.fail(f"{len(rows)} schemas hold _sqlx_migrations; one was expected", pytrace=False)
-    return f"{url.partition('?')[0]}?options={quote('-csearch_path=' + rows[0][0])}"
-
-
 @pytest.fixture(scope="session")
 def database_url(worker_id: str) -> str:
     """This worker's own migrated database. Read it here, never at import."""
     urls = os.environ.get("TEST_WORKER_DATABASE_URLS", "").split()
-    return asyncio.run(with_search_path(urls[worker_index(worker_id, len(urls))]))
+    return urls[worker_index(worker_id, len(urls))]
 
 
 @pytest.fixture

@@ -1,8 +1,29 @@
 # Changelog
 
+## 0.36.1
+
+**The template carries `fastgate.toml` as a guide only.** fastgate's config belongs to the fastgate skill, so a copy here drifted from it.
+
+- **`fastgate.toml` holds comments only**, no table: what the file is, how to install fastgate, how to get the fastgate skill (Claude Code, Codex, `npx skills`, or `fastgate --skill`), how to set it up from the skill's setup page and its starter or templates, and fastgate's GitHub. It also states what this repo's `ctl` needs of the real config: a target that runs `./ctl check` on every change and keeps no pass, each app's linter and type checker once it holds code, `[merge]` running `scripts/release/landing.sh`, and a database suite built by `scripts/db/migrate-test.sh`.
+- **`.fastgate/` is gone from the template.** The bootstrap sets fastgate up by following those comments and the fastgate skill, and never copies a config from this skill.
+- **`ctl check` fails on a file that is not set up**, with one line: `fastgate.toml is not set up yet: follow the steps in its comments`. `ctl setup` and `ctl status` show it as a warning, because setup is how a new repo starts. Once set up, `ctl check` also needs the `ctl check` target to keep no pass (`cache-inputs = "never"`), because `ctl check` reads the ignored `.env`, Docker and the storage folders. The fastgate rules moved to `scripts/config/_fastgate-rules.sh`.
+- **No workarounds for fastgate 0.4.3 left.** A database suite needs fastgate 0.4.4: `scripts/db/migrate-test.sh` joins the server's network through `DATABASE_CONTAINER = "{container}"` instead of finding the server by its port, and no longer creates extensions first, because the build signs in as a superuser. The API example's `conftest.py` no longer looks up the copy's schema, because each worker URL carries its search path. `landing.sh landed` prints the next step, which fastgate 0.4.4 shows.
+- `gate.yml` says to set `fastgate.toml` up when it holds no `min-version`.
+- The page on moving an older repo is gone from `08_ctl.md` and `SKILL.md`; the note below replaces it.
+
+### Moving a repo made before 0.36.0
+
+For the agent that moves a repo which still has `ctl gate` and `ctl merge`:
+
+1. Delete `scripts/gate/`, `scripts/test/test.sh`, `scripts/test/_test-database.sh`, `scripts/release/merge.sh`, `scripts/common/_test-settings.sh`, and the TESTING section of `.env.template`.
+2. Take `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, `scripts/release/` and `scripts/db/migrate-test.sh` from the template. Keep the repo's own verbs and workers, its `[ADAPT]` blocks and its `VERSION_PARTS`.
+3. Copy the template's `fastgate.toml` and set it up by the steps in its comments. Turn each row of the old `scripts/gate/_targets.sh` into part of fastgate's config, as the fastgate skill says.
+4. Replace `ctl gate` and `ctl merge` with `fastgate gate` and `fastgate merge` in `AGENTS.md`, the README, the hooks and the CI workflow. The template's `AGENTS.md` has the text.
+5. Run `./ctl check` and `fastgate gate --all`, then land the move with one `fastgate merge`.
+
 ## 0.36.0
 
-**Breaking: fastgate now runs a repo's tests, linters, type checks and merges.** `ctl gate`, `ctl merge` and the `project-testing` skill are gone. The `fastgate` plugin, in this marketplace, owns everything they did. A repo made from an older template keeps working as it is; `08_ctl.md` § Moving a repo from `ctl gate` to fastgate has the steps to move it.
+**Breaking: fastgate now runs a repo's tests, linters, type checks and merges.** `ctl gate`, `ctl merge` and the `project-testing` skill are gone. The `fastgate` plugin, in this marketplace, owns everything they did. A repo made from an older template keeps working as it is; 0.36.1 § Moving a repo made before 0.36.0 has the steps to move it.
 
 - **The template ships `fastgate.toml` and `.fastgate/`.** They need fastgate 0.4.3. The one boundary they hold runs `ctl check`; each app adds its own. `ctl check` fails a repo whose apps hold code while `[gate] without` still leaves out lint or type checks, so no app passes unchecked.
 - **`fastgate merge <branch>` lands work.** `scripts/release/landing.sh` gives it this repo's two steps: the version step before the gate, and the tags of `tag:` parts once the branch has landed. `ctl release status` now prints the steps of a release, which `ctl merge` printed before.

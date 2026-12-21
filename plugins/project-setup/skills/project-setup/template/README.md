@@ -73,7 +73,7 @@ docker/    compose.base + modifiers · compose.m.<modifier> · presets.yaml
 scripts/   ctl workers
 data/      actual data: engine mounts, datasets. gitignored
 logs/      produced state: logs, pids, backups, frozen builds. gitignored
-fastgate.toml   with .fastgate/: the tests and checks fastgate runs
+fastgate.toml   the steps to set fastgate up, which runs the tests and checks
 .env.template   the grouped env contract (committed); ctl setup creates the ignored root .env
 ```
 

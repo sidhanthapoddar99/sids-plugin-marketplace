@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # config/check.sh — `ctl check`. Conformance floor: the rules the layout and env contract impose.
-# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a target too (.fastgate/boundaries/repo.toml).
+# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a target too.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../worktree/_git.sh"
@@ -35,9 +35,11 @@ Rules
             200 lines, all of them together at most 32 KiB, and none holds a date (YYYY-MM-DD)
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
-  fastgate  fastgate.toml exists, and a target runs ctl check · once an app holds a manifest, [gate] without
-            names neither lint nor typecheck, and that target stands on the check rung, so an app is never
-            green with code nothing checked. AGENTS.md may record 'gate-without <rung>' as an exception
+  fastgate  fastgate.toml is set up (the template ships it as comments: the steps to set it up) · a
+            target runs ctl check and keeps no pass (cache-inputs = \"never\") · once an app holds a
+            manifest, [gate] without names neither lint nor typecheck, and that target stands on the check
+            rung, so an app is never green with code nothing checked. AGENTS.md may record
+            'gate-without <rung>' as an exception
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —
             a linter run without its config reports only its defaults, and ruff's default has no complexity rule
@@ -215,33 +217,7 @@ while IFS= read -r problem; do fail "$problem"; done < <(source scripts/common/_
 pass "scripts/common/ matches the template outside its [ADAPT] blocks"
 
 step "fastgate"
-# toml_section <file> <table> — the lines of one table, without comments
-toml_section() {
-  awk -v want="[$2]" '/^[[:space:]]*\[/ { here = $0; sub(/^[[:space:]]+/, "", here); sub(/[[:space:]]*(#.*)?$/, "", here); on = (here == want); next }
-    on { sub(/[[:space:]]*#.*/, ""); print }' "$1"
-}
-if [[ ! -f fastgate.toml ]]; then fail "fastgate.toml missing — it holds the tests and checks; copy it with .fastgate/ from the template"
-else
-  contract="" contract_file=""
-  for f in .fastgate/boundaries/*.toml; do
-    [[ -f $f ]] || continue
-    while IFS= read -r target; do
-      body=$(toml_section "$f" "$target")
-      ! grep -qE 'command[[:space:]]*=[[:space:]]*\[[^]]*"(\./)?ctl"[[:space:]]*,[[:space:]]*"check"' <<< "${body//$'\n'/ }" || { contract=$body; contract_file="$f [$target]"; }
-    done < <(sed -nE 's/^[[:space:]]*\[(target\.[^]]+)\].*/\1/p' "$f")
-  done
-  [[ -n $contract_file ]] || fail "no target in .fastgate/boundaries/ runs ctl check, so the gate never proves this contract"
-  if (( ${#source_manifests[@]} )); then
-    without=$(toml_section fastgate.toml gate | tr '\n' ' ' | sed -nE 's/.*without[[:space:]]*=[[:space:]]*\[([^]]*)\].*/\1/p')
-    for rung in lint typecheck; do
-      [[ $without == *"\"$rung\""* ]] || continue
-      exception_recorded "gate-without $rung" || fail "fastgate.toml: [gate] without names $rung, but apps/ holds code — add each app's $rung unit (the fastgate skill's templates), then take $rung out"
-    done
-    [[ -z $contract_file ]] || grep -qE '^rung[[:space:]]*=[[:space:]]*"check"' <<< "$contract" \
-      || fail "$contract_file stands in for the tests — add the apps' test targets, then give it rung = \"check\""
-  fi
-  pass "ctl check is a fastgate target · no app goes unlinted or unchecked"
-fi
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_fastgate-rules.sh"
 
 step "lint config"
 # One config per ecosystem, beside the manifest, because a linter run without it reports only its

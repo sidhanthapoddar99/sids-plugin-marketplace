@@ -48,7 +48,7 @@ jobs:
       - name: Install fastgate
         run: |
           version=$(sed -nE 's/^min-version[[:space:]]*=[[:space:]]*"([0-9.]+)".*/\1/p' fastgate.toml)
-          [[ -n $version ]] || { echo "::error::fastgate.toml sets no min-version"; exit 1; }
+          [[ -n $version ]] || { echo "::error::fastgate.toml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
           curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Set up the repo

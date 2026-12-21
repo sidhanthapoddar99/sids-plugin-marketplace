@@ -31,11 +31,10 @@ A review pass is different: a second person or model judges a finished state. `A
 
 | In the repo | Holds |
 |---|---|
-| `fastgate.toml` | The project's settings, and the steps of `fastgate merge` (`15_releases.md`) |
-| `.fastgate/boundaries/<name>.toml` | One part of the tree, and the targets that test it |
+| `fastgate.toml` | Shipped as comments only: the steps to set fastgate up from its skill. Once set up, the project's settings, its targets and the steps of `fastgate merge` (`15_releases.md`) |
 | `scripts/db/migrate-test.sh` | Builds the test database with the migration image production runs |
 | `scripts/test/e2e.sh` | Brings up a throwaway stack for the browser suite |
 
-The template ships one boundary, which runs `ctl check`. Each app gets its own when it joins, because fastgate selects nothing for a path no boundary owns.
+The config's shape is the `fastgate` skill's, so this skill ships none. What this repo needs of it: a target that runs `ctl check` on every change and keeps no pass, each app's linter, type checker and tests once the app holds code, and `fastgate merge` running `scripts/release/landing.sh`. `fastgate.toml`'s comments say each one in full.
 
 fastgate is installed once per user, not per project. `ctl setup` and `ctl status` say when it is missing or older than `fastgate.toml` needs, and print the command. Run that command only when the user agrees, because every project on the machine shares the program.

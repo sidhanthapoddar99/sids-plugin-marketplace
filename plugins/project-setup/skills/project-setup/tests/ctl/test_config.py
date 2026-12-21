@@ -46,9 +46,29 @@ def scaffold_check(root: Path, body: str) -> None:
     (root / "AGENTS.md").write_text("# Brief\n")
     (root / "CLAUDE.md").write_text("@AGENTS.md\n")
     (root / "scripts").mkdir()
-    shutil.copy(TEMPLATE / "fastgate.toml", root / "fastgate.toml")
-    shutil.copytree(TEMPLATE / ".fastgate", root / ".fastgate")
+    set_up_fastgate(root)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
+
+
+# A fastgate config set up as the fastgate skill's starter sets one up: the template ships only the
+# steps, as comments, so a test that needs a passing `ctl check` writes the set-up files itself.
+FASTGATE_CONFIG = '[general]\nmin-version = "0.4.4"\n\n[boundaries]\ndocs = "exclude"\n\n[gate]\nwithout = ["lint", "typecheck"]\n'
+REPO_BOUNDARY = """paths = ["ctl", "scripts/**", "fastgate.toml", ".fastgate/**"]
+
+[target.repo-contract]
+description = "The repository's layout and settings"
+runner = "command"
+# rung = "check"
+command = ["./ctl", "check"]
+reads = ["**"]
+cache-inputs = "never"
+"""
+
+
+def set_up_fastgate(root: Path) -> None:
+    (root / "fastgate.toml").write_text(FASTGATE_CONFIG)
+    (root / ".fastgate/boundaries").mkdir(parents=True)
+    (root / ".fastgate/boundaries/repo.toml").write_text(REPO_BOUNDARY)
 
 
 def test_check_accepts_mixed_setting_kinds_and_blank_secrets(tmp_path: Path) -> None:
@@ -104,10 +124,24 @@ def test_check_holds_the_fastgate_config_to_the_apps_it_tests(tmp_path: Path) ->
     assert result.returncode == 0, result.stderr
     edit(repo, '["./ctl", "check"]', '[\n    "./ctl",\n    "check",\n]')
     assert run_worker(tmp_path, CHECK).returncode == 0
+    edit(repo, 'cache-inputs = "never"', 'cache-inputs = "auto"')
+    assert 'give it cache-inputs = "never"' in run_worker(tmp_path, CHECK).stderr
     edit(repo, '"check",\n', '"status",\n')
-    assert "no target in .fastgate/boundaries/ runs ctl check" in run_worker(tmp_path, CHECK).stderr
+    assert "no fastgate target runs ctl check" in run_worker(tmp_path, CHECK).stderr
     config.unlink()
     assert "fastgate.toml missing" in run_worker(tmp_path, CHECK).stderr
+
+
+def test_check_names_the_template_fastgate_config_as_not_set_up(tmp_path: Path) -> None:
+    """The template ships fastgate.toml as comments only, the steps to set it up, so a fresh copy is
+    red with one line until someone follows them, never green with nothing run."""
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    shutil.copy(TEMPLATE / "fastgate.toml", tmp_path / "fastgate.toml")
+    assert not (TEMPLATE / ".fastgate").exists(), "the fastgate skill owns the config's shape, so the template ships none"
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode != 0
+    assert "fastgate.toml is not set up yet: follow the steps in its comments" in result.stderr
+    assert "runs ctl check" not in result.stderr, "nothing else of the fastgate rules runs on a file not set up"
 
 
 def test_check_warns_about_long_source_files_without_failing(tmp_path: Path) -> None:

@@ -33,10 +33,9 @@ The process lives in `ctl` and fastgate, not in the brief. When a habit keeps co
    - `green`: `ctl` and its shared helpers, the files in `scripts/common/`, are the template's. Extend them as `references/08_ctl.md` § Extending the copied router says.
    - `red — not from the template`: tell the user so in one line. Offer to adopt the template (`references/08_ctl.md` § Adopt an existing repo), and adopt it only when the user says yes. Until then, do the parts of the task that need no change to `ctl`. Ask before you add a verb to the hand-made `ctl`, because each verb added there is one more to port later.
    - Any other `red`: the repo is a template copy, but its shared helpers differ from this skill's. Report the line, and offer the step that `references/08_ctl.md` § Verify gives for that verdict. Take the step only when the user says yes, because it replaces helpers that every verb runs. Meanwhile, extend the router as § Extending the copied router says.
-   - A repo with `scripts/gate/` comes from a template older than fastgate, so it is red too. It still tests with its own `ctl gate` and lands with its own `ctl merge`: use those there, and follow its `AGENTS.md`. Offer the move once (`references/08_ctl.md` § Moving a repo from `ctl gate` to fastgate), and make it only when the user says yes. Do not replace its helpers on their own, because the old gate needs the old ones.
 6. Get `ctl` and `scripts/` only as a copy of `template/`. Change the copy only by deletion, at an `[ADAPT]` point (a knob the template marks with a `# [ADAPT]` comment), or with a new worker for a new verb. Never write `ctl` or a shared helper yourself, because the helpers carry env loading, process ownership, locks and failure handling, and a smaller rewrite still passes every app test. `ctl check` compares `scripts/common/` with the template, so a rewrite turns the gate red.
 7. Treat git hooks, a browser suite and any check beyond the four of `19_testing.md` as opt-in. The `fastgate` skill says when each is usually earned. Add one only when the user asks. Recommend one with its reason, then wait.
-8. Load the `fastgate` skill as well, and follow it, when the task runs `fastgate`, writes or fixes a test, adds, renames or removes an app, or reaches a review pass. A bootstrap runs the gate, and an audit checks what the gate holds. How a boundary file is written and when each review pass is offered live in that skill, so this one alone leaves them out.
+8. Load the `fastgate` skill as well, and follow it, when the task runs `fastgate`, writes or fixes a test, adds, renames or removes an app, or reaches a review pass. A bootstrap sets fastgate up by following the comments in the template's `fastgate.toml`, which point at that skill, and never copies a fastgate config from this one, because the config's shape is that skill's and a copy here drifts. An audit checks what the gate holds. How the config is written and when each review pass is offered live in that skill, so this one leaves them out.
 9. Load the `project-release` skill as well, and follow it, when the task adds CI or a GitHub workflow, publishes a package, an image or a program, writes an install script, makes or checks a tag or a GitHub Release, or runs `ctl release status`. What counts as a release, the registries' setup and the workflow files live in that skill; the version step of `fastgate merge` stays here.
 
 ## The pages
@@ -56,7 +55,6 @@ The process lives in `ctl` and fastgate, not in the brief. When a habit keeps co
 | What must be safe | `references/07_security.md` |
 | How development runs without sign-in: `AUTH_ENABLED` and the reserved `default` user | `references/14_development-sign-in.md` |
 | What do I type | `references/08_ctl.md` |
-| Move an older repo from `ctl gate` to fastgate | `references/08_ctl.md` § Moving a repo from `ctl gate` to fastgate |
 | How `ctl up` assembles a stack: configs, modifiers, services, presets, include | `references/09_ctl_docker.md` |
 | Where worktrees live; warm slots, `ctl worktree`, a slot's `.env`, the trim, disk wear | `references/13_worktree.md` |
 | What makes it prod | `references/10_production.md` |
@@ -94,7 +92,7 @@ The fallback for a question no page covers. Each line points at the page that ow
 
 - Decide and keep going: which page answers, the wording of a finding, the order in which you delete and rename.
 - Decide and record in `AGENTS.md`: a structural choice a page leaves open, any exception to the tree, and a shared helper you change on purpose. The helper gets a `template-core <path>` line under `## Exceptions to the standard layout`, as `08_ctl.md` § The template core in every repo shows. An unrecorded choice reads as drift at the next audit.
-- Never on your own: the opt-in pieces of step 7 above, or the move of an older repo to fastgate.
+- Never on your own: the opt-in pieces of step 7 above.
 - Stop and ask: a bootstrap question (`00_bootstrapping.md`) whose answer is not in the prompt, a version, a change to a recorded choice, the skill folder when you cannot find it, or a tool that `ctl setup` cannot install. Do not guess these, because a wrong guess costs a restructure later. When the prompt already answers every question, do not ask again.
 
 A missing tool is installed, never coded around (`11_conventions.md` § A missing tool is installed, never coded around, gives the reason). When a worker stops on a missing tool, its message names the install step: declare the tool in `.mise.toml`, resolve its version with the user, then run `ctl setup`. A tool that resolves to a mise shim and cannot run is missing in the same way. When mise cannot provide the tool, give the user the exact install command. Then stop.
