@@ -13,7 +13,7 @@ Add it with `bash <skill folder>/scripts/add.sh files <part> TOOL=rust|go BIN=<p
 - **The names are a contract.** Each file is `<part>-<version>-<os>-<arch>.tar.gz`, or `.zip` on Windows, with the program at its top, and `SHA256SUMS` lists them all. The installer finds its file by that name, so the two change together.
 - **The release is the publish.** `published.sh github-release` asks whether the tag's release exists, so a version is built once, and a rerun only finishes what is missing.
 - **Immutable releases.** Turn them on in the repository settings. Once a release is published, its tag cannot move, its files cannot change, and the tag name can never be used again. `github-release.sh` creates the release in one call: gh uploads the files to a draft and publishes it after, which is how immutable releases expect it.
-- **A Go module with a `tag:` version** (`project-setup/references/15_releases.md`) gets its tag from `fastgate merge`, pushed with `git push --follow-tags`. The Go proxy needs nothing more. Its binaries still come from this workflow, which finds the newest tag its commit holds and adds the release.
+- **A Go module's version is its tag** (`project-setup/references/15_releases.md` § The release commit), made by hand and pushed with `git push --follow-tags`. Its workflow says the same prefix, such as `TAG_PREFIX: apps/cli/v`. The Go proxy needs nothing more. Its binaries still come from this workflow, which finds the newest tag its commit holds and adds the release.
 
 The musl, macOS and Windows rows have not run on GitHub from this skill. Run the workflow once with a throwaway version before trusting it.
 

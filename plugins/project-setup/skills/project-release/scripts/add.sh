@@ -9,14 +9,14 @@
 #   npm       .github/workflows/release-<part>.yml          <part>; DIR=, NPM_REGISTRY= optional
 #   crate     the same                                      <part>; CRATE=, DIR=
 #   pypi      the same                                      <part>; DIR=, PROJECT=
-#   image     the same                                      <part>; IMAGE=, CONTEXT=, DOCKERFILE=, …
+#   image     the same                                      <part>; MANIFEST=, IMAGE=, CONTEXT=, DOCKERFILE=, …
 #   files     the same                                      <part>; TOOL=, BIN=, DIR=
 #   desktop   the same                                      <part>; BIN=, DIR=, APP_NAME=, BUNDLE_ID=
 #   install   scripts/release/install-<part>.sh             <part>; BIN=; REPO= when origin is not GitHub
 #
 # A KEY=value sets that key of the workflow's env (or the installer's REPO, PART, BIN). The default
-# branch is the repo's; BRANCH= overrides it. It refuses to overwrite a file, refuses a part that
-# VERSION_PARTS does not list, and prints every [ADAPT] value still left to fill.
+# branch is the repo's; BRANCH= overrides it. It refuses to overwrite a file, sets the tag
+# prefix to <part>/v, which TAG_PREFIX=v overrides for the product, and prints every [ADAPT] value still left to fill.
 set -euo pipefail
 skill=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 die() { printf 'add: %s\n' "$*" >&2; exit 1; }
@@ -31,8 +31,9 @@ while (( $# )); do case "$1" in
 esac; shift; done
 [[ -n $kind ]] || die "usage: add.sh <gate|npm|crate|pypi|image|files|desktop|install> [<part>] [KEY=value…] [--repo <path>]"
 repo=$(cd "$repo" && pwd) || die "no folder $repo"
-[[ -x $repo/ctl && -f $repo/scripts/release/versions.sh ]] || die "$repo is not a repo made from the project-setup template (no ctl or scripts/release/versions.sh)"
-for helper in published.sh notes.sh github-release.sh _workflows.sh; do
+[[ -x $repo/ctl && -d $repo/scripts/release ]] || die "$repo is not a repo made from the project-setup template (no ctl or scripts/release/)"
+[[ ! -f $repo/scripts/release/versions.sh ]] || die "$repo has scripts/release/versions.sh, from an older project-setup template; take scripts/release/ from the project-setup template first, without that file"
+for helper in plan.sh published.sh notes.sh github-release.sh _workflows.sh; do
   [[ -f $repo/scripts/release/$helper ]] || die "$repo lacks scripts/release/$helper; take scripts/release/ from the project-setup template first"
 done
 
@@ -43,8 +44,7 @@ case $kind in
   *) die "unknown kind $kind; one of: gate npm crate pypi image files desktop install" ;;
 esac
 if [[ $kind != gate ]]; then
-  [[ $part =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "$kind needs the part's name, as VERSION_PARTS lists it"
-  out=$(cd "$repo" && bash scripts/release/versions.sh --current "$part" 2>&1) || die "part $part: ${out##*✗ }"
+  [[ $part =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "$kind needs the part's name, such as ui"
 fi
 [[ ! -e $repo/$dest ]] || die "$dest exists; edit it, or remove it first"
 [[ $kind == install || -n $(find "$repo/.github/workflows" -name gate.yml 2>/dev/null) || $kind == gate ]] \
@@ -92,7 +92,7 @@ else
   # Each release workflow is named for its part, because GitHub shows runs by name, and two parts of
   # one kind must not look alike.
   [[ $kind == gate ]] || text=$(sed -E "s/^name: release-$kind\$/name: release-$part/" <<<"$text")
-  [[ -z $part ]] || set_line '  PART:' "$part"
+  [[ -z $part ]] || { set_line '  PART:' "$part"; set_line '  TAG_PREFIX:' "$part/v"; }
   for s in ${sets[@]+"${sets[@]}"}; do
     key=${s%%=*}; [[ $key == BRANCH ]] && continue
     set_line "  $key:" "${s#*=}" || die "$src has no env key $key"

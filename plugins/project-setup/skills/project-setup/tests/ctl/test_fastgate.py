@@ -67,11 +67,3 @@ def test_a_fastgate_toml_not_set_up_is_a_warning_with_its_steps(tmp_path: Path) 
     assert result.returncode == 0, "setup is how a new repo starts, so this warns and does not fail"
     assert "fastgate 0.1.0" in result.stdout
     assert "fastgate.toml is not set up yet: follow the steps in its comments" in result.stderr
-
-
-def test_migrate_test_needs_the_url_and_the_container_fastgate_gives(tmp_path: Path) -> None:
-    script = TEMPLATE / "scripts/db/migrate-test.sh"
-    result = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=False,
-                            env={"PATH": os.environ["PATH"], "DATABASE_URL": "postgresql://u:p@127.0.0.1:5999/db"})
-    assert result.returncode == 1
-    assert "DATABASE_URL and DATABASE_CONTAINER are what fastgate gives build-template" in result.stderr

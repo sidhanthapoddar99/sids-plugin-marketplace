@@ -4,8 +4,8 @@
 # fill the [ADAPT] values, and record it in AGENTS.md (project-release references/05_images.md).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as the merge set it. A version already in the registry is never built again; the run only moves the
-# moving tags. So <version> always means the same bytes, and a consumer pins <version>@sha256:<digest>.
+# as its manifest holds it. A version already in the registry is never built again; the run only moves
+# the moving tags. So <version> always means the same bytes, and a consumer pins <version>@sha256:<digest>.
 #
 # Each platform builds on its own native runner, because a compiled image built under emulation takes
 # many times longer. The build jobs push untagged images by digest; the merge job joins them.
@@ -30,8 +30,12 @@ concurrency:
 
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-  PART: <part>                                 # [ADAPT] the part's name in VERSION_PARTS
-  RELEASE: image                    # what this file publishes; ctl release status and ctl check read it
+  PART: <part>                                 # [ADAPT] the part's name, for the release's title and its files
+  # The tag is this and the version: <part>/v, or v for the product people know the repo by. Never change
+  # it after the first release, because CI would release that version again under the new name.
+  TAG_PREFIX: <part>/v                  # [ADAPT]
+  RELEASE: image                    # what this file publishes; ctl check reads it
+  MANIFEST: apps/<app>/package.json            # [ADAPT] the file that holds the version: package.json, pyproject.toml, Cargo.toml, or a VERSION file with x.y.z alone
   IMAGE: ghcr.io/<owner>/<image>               # [ADAPT] lowercase, as ghcr.io requires
   CONTEXT: apps/<app>                          # [ADAPT] the build context
   DOCKERFILE: apps/<app>/Dockerfile            # [ADAPT]
@@ -57,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0             # a tag: part reads its version from the tags
+          fetch-depth: 0             # the plan reads the tags
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -68,7 +72,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ github.token }}
-        run: bash scripts/release/plan.sh "$PART" image "$IMAGE" >> "$GITHUB_OUTPUT"
+        run: |
+          case $MANIFEST in
+            *.json) version=$(jq -er .version "$MANIFEST") ;;
+            *.toml) version=$(python3 -c 'import sys, tomllib; t = tomllib.load(open(sys.argv[1], "rb")); print((t.get("project") or t.get("package") or t["workspace"]["package"])["version"])' "$MANIFEST") ;;
+            *) version=$(<"$MANIFEST") ;;
+          esac
+          bash scripts/release/plan.sh "$TAG_PREFIX" "$version" image "$IMAGE" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -151,7 +161,7 @@ jobs:
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ github.token }}
-        run: bash scripts/release/plan.sh "$PART" image "$IMAGE" | grep '^state=' >> "$GITHUB_OUTPUT"
+        run: bash scripts/release/plan.sh "$TAG_PREFIX" "$VERSION" image "$IMAGE" | grep '^state=' >> "$GITHUB_OUTPUT"
       - if: needs.plan.outputs.state == 'new' && steps.again.outputs.state == 'new'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -231,4 +241,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-        run: bash scripts/release/github-release.sh "$PART"   # [ADAPT] --changelog <file> for a part with its own
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash scripts/release/github-release.sh "$PART" "$TAG_PREFIX" "$VERSION"   # [ADAPT] --changelog <file> for a part with its own

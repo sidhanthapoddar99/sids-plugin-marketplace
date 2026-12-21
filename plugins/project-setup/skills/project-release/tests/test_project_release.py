@@ -20,6 +20,7 @@ import threading
 from pathlib import Path
 
 import pytest
+import yaml
 
 SKILL = Path(__file__).resolve().parents[1]
 SETUP_TEMPLATE = SKILL.parent / "project-setup/template"
@@ -71,16 +72,17 @@ def test_every_script_a_workflow_runs_ships_in_the_project_setup_template(path):
 def test_a_release_waits_for_the_gate_publishes_once_and_tags_after_publishing(path):
     text = path.read_text()
     kind = path.stem.removeprefix("release-")
-    assert re.search(rf"^  RELEASE: {kind}\s", text, re.M), "ctl release status reads RELEASE"
-    assert re.search(r"^  PART: <part>\s", text, re.M)
+    assert re.search(rf"^  RELEASE: {kind}\s", text, re.M), "ctl check reads RELEASE"
+    assert re.search(r"^  PART: <part>\s", text, re.M) and re.search(r"^  TAG_PREFIX: <part>/v\s", text, re.M)
     assert "workflows: [gate]" in text and "github.event.workflow_run.conclusion == 'success'" in text
     assert "github.event.workflow_run.event == 'push'" in text
-    assert "bash scripts/release/plan.sh \"$PART\"" in text and "needs.plan.outputs.state == 'new'" in text
+    assert "bash scripts/release/plan.sh \"$TAG_PREFIX\" \"$version\"" in text and "needs.plan.outputs.state == 'new'" in text
     # The group is the file, not the name: two parts of one kind never share a queue, where GitHub
     # would cancel the older waiting run.
     assert "&& github.workflow_ref || github.run_id" in text and "&& github.workflow ||" not in text
     assert "RELEASE_SHA: ${{ needs.plan.outputs.sha }}" in text and "GITHUB_SHA:" not in text
-    assert text.rstrip().splitlines()[-1].lstrip().startswith("run: bash scripts/release/github-release.sh")
+    assert text.rstrip().splitlines()[-1].lstrip().startswith('run: bash scripts/release/github-release.sh "$PART" "$TAG_PREFIX" "$VERSION"')
+    assert "      VERSION: ${{ needs.plan.outputs.version }}" in text
 
 
 def test_the_desktop_workflow_names_its_linux_files_the_way_the_installer_reads_them():
@@ -139,15 +141,13 @@ def git(root: Path, *args: str) -> str:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A repo made from the project-setup template's ctl and scripts/, with two parts."""
+    """A repo made from the project-setup template's ctl and scripts/, with a crate and an npm package."""
     root = tmp_path / "repo"
     root.mkdir()
     shutil.copy(SETUP_TEMPLATE / "ctl", root / "ctl")
     shutil.copytree(SETUP_TEMPLATE / "scripts", root / "scripts")
-    versions = root / "scripts/release/versions.sh"
-    versions.write_text(versions.read_text().replace(
-        "VERSION_PARTS=(\n)", 'VERSION_PARTS=(\n  "cli apps/cli/Cargo.toml"\n  "ui apps/packages/ui/package.json"\n)'))
-    (root / "apps/cli").mkdir(parents=True)
+    (root / "apps/cli/src").mkdir(parents=True)
+    (root / "apps/cli/src/main.rs").write_text("fn main() {}\n")
     (root / "apps/cli/Cargo.toml").write_text('[package]\nname = "cli"\nversion = "1.4.0"\n')
     (root / "apps/packages/ui").mkdir(parents=True)
     (root / "apps/packages/ui/package.json").write_text('{ "name": "@acme/ui", "version": "0.3.0" }\n')
@@ -173,7 +173,7 @@ def test_add_writes_a_release_workflow_with_the_part_the_values_and_the_branch(p
         ("cli", "cli", "apps/cli", "rust")
     assert "branches: [trunk]" in text and "branches: [main]" not in text
     assert "\nname: release-cli\n" in text, "named for its part, not its kind"
-    assert "# [ADAPT] the part's name in VERSION_PARTS" in text, "the comment stays"
+    assert env_value(text, "TAG_PREFIX") == "cli/v" and "# [ADAPT] the part's name" in text, "the comment stays"
     assert "add.sh gate" in result.stdout, "a release without the gate is pointed at it"
 
 
@@ -195,14 +195,14 @@ def test_add_lists_what_is_still_to_fill(project):
         assert key in result.stdout
 
 
-def test_add_refuses_an_unknown_part_kind_key_and_an_existing_file(project):
-    assert "no part named web" in add(project, "npm", "web").stderr
+def test_add_refuses_a_missing_part_an_unknown_kind_or_key_and_an_existing_file(project):
+    assert "needs the part's name" in add(project, "npm").stderr
     assert "unknown kind" in add(project, "maven", "cli").stderr
     assert "has no env key NOPE" in add(project, "crate", "cli", "NOPE=1").stderr
     assert add(project, "gate").returncode == 0
     again = add(project, "gate")
     assert again.returncode == 1 and "exists" in again.stderr
-    assert not (project / ".github/workflows/release-web.yml").exists()
+    assert not (project / ".github/workflows/release-.yml").exists()
 
 
 def test_add_refuses_a_repo_without_the_release_helpers(project):
@@ -211,13 +211,91 @@ def test_add_refuses_a_repo_without_the_release_helpers(project):
     assert result.returncode == 1 and "take scripts/release/ from the project-setup template" in result.stderr
 
 
-def test_a_workflow_from_add_passes_ctl_check_and_shows_in_release_status(project):
+def test_add_refuses_a_repo_whose_release_helpers_are_older(project):
+    (project / "scripts/release/versions.sh").write_text("")      # its plan.sh and github-release.sh take other arguments
+    result = add(project, "gate")
+    assert result.returncode == 1 and "from an older project-setup template" in result.stderr
+
+
+def test_a_workflow_from_add_passes_ctl_check(project):
     assert add(project, "crate", "cli", "CRATE=cli", "DIR=apps/cli").returncode == 0
     script = project / "scripts/config/check.sh"
     text = subprocess.run(["bash", str(script)], cwd=project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, env={**os.environ, **GIT_ENV, "NO_COLOR": "1", "CTL_ROOT": str(project)}).stdout
     section = text[text.index("▸ releases"):text.index("▸", text.index("▸ releases") + 1)]
-    assert "1 release workflow(s), each naming a known part" in section, section
+    assert "1 release workflow(s), each filled in" in section, section
+
+
+# ── the version each workflow reads ──────────────────────────────────────────────────────────────
+
+def run_plan(root: Path, part: str) -> tuple[subprocess.CompletedProcess, dict, str]:
+    """Run the plan step of release-<part>.yml as GitHub does: its own script and env under bash -e, on the
+    project as it is. Only the registry is a stand-in, which logs what it was asked and answers new."""
+    flow = yaml.safe_load((root / f".github/workflows/release-{part}.yml").read_text())
+    [step] = [s for s in flow["jobs"]["plan"]["steps"] if s.get("id") == "plan"]
+    asked, output = root.parent / "asked", root.parent / "output"
+    (root / "scripts/release/published.sh").write_text(f'echo "$*" >> "{asked}"; echo new\n')
+    if not (root / ".git/refs/heads/trunk").exists():
+        git(root, "add", "-A"); git(root, "commit", "-qm", "work")
+    env = {**os.environ, **GIT_ENV, **{k: str(v) for k, v in flow["env"].items()},
+           "GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "acme/tool"}
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    lines = output.read_text().splitlines() if output.exists() else []
+    return result, dict(line.split("=", 1) for line in lines), asked.read_text() if asked.exists() else ""
+
+
+CARGO = pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is not installed")
+
+
+@pytest.mark.parametrize("kind, part, sets, files, version, asked", [
+    ("npm", "ui", ["DIR=apps/packages/ui"], {}, "0.3.0", "npm @acme/ui 0.3.0"),
+    ("pypi", "api", ["DIR=apps/api", "PROJECT=acme-api"],
+     {"apps/api/pyproject.toml": '[tool.x]\nversion = "9.9.9"\n[project]\nname = "Acme_API"\nversion = "2.0.1"\n'}, "2.0.1", "pypi acme-api 2.0.1"),
+    pytest.param("crate", "cli", ["DIR=apps/cli", "CRATE=cli"], {}, "1.4.0", "crate cli 1.4.0", marks=CARGO),
+    pytest.param("crate", "core", ["DIR=apps/ws", "CRATE=core-lib"],      # a member that takes the workspace's version
+                 {"apps/ws/Cargo.toml": '[workspace]\nmembers = ["core"]\n[workspace.package]\nversion = "3.2.1"\n',
+                  "apps/ws/core/Cargo.toml": '[package]\nname = "core-lib"\nversion.workspace = true\n', "apps/ws/core/src/lib.rs": ""},
+                 "3.2.1", "crate core-lib 3.2.1", marks=CARGO),
+    pytest.param("files", "cli", ["DIR=apps/cli", "BIN=cli"], {}, "1.4.0", "github-release acme/tool cli/v1.4.0", marks=CARGO),
+    pytest.param("desktop", "app", ["DIR=apps/cli", "BIN=cli", "TAG_PREFIX=v"], {}, "1.4.0", "github-release acme/tool v1.4.0", marks=CARGO),
+    ("image", "ui", ["MANIFEST=apps/packages/ui/package.json", "IMAGE=ghcr.io/acme/ui"], {}, "0.3.0", "image ghcr.io/acme/ui 0.3.0"),
+    ("image", "cli", ["MANIFEST=apps/cli/Cargo.toml", "IMAGE=ghcr.io/acme/cli"], {}, "1.4.0", "image ghcr.io/acme/cli 1.4.0"),
+    ("image", "job", ["MANIFEST=apps/job/VERSION", "IMAGE=ghcr.io/acme/job"], {"apps/job/VERSION": "0.9.0\n"}, "0.9.0", "image ghcr.io/acme/job 0.9.0"),
+])
+def test_each_workflow_reads_its_parts_version_from_its_own_manifest(project, kind, part, sets, files, version, asked):
+    for path, text in files.items():
+        (project / path).parent.mkdir(parents=True, exist_ok=True)
+        (project / path).write_text(text)
+    assert add(project, kind, part, *sets).returncode == 0
+    result, output, got = run_plan(project, part)
+    assert result.returncode == 0, result.stderr
+    assert (output["version"], output["state"], got) == (version, "new", asked + "\n")
+
+
+def test_a_go_part_releases_its_newest_tag_and_nothing_before_the_first(project):
+    assert add(project, "files", "tool", "TOOL=go", "BIN=tool", "DIR=apps/tool", "TAG_PREFIX=apps/tool/v").returncode == 0
+    result, output, asked = run_plan(project, "tool")
+    assert result.returncode == 0 and "nothing to release" in result.stdout and (output, asked) == ({}, "")
+    for tag in ("apps/tool/v1.9.0", "apps/tool/v1.10.0", "apps/tool/v2.0.0-rc.1", "v7.0.0"):
+        git(project, "tag", tag)
+    result, output, asked = run_plan(project, "tool")
+    assert result.returncode == 0, result.stderr
+    assert output["version"] == "1.10.0" and asked == "github-release acme/tool apps/tool/v1.10.0\n"
+
+
+@pytest.mark.parametrize("kind, part, sets, path, text", [
+    ("npm", "ui", ["DIR=apps/packages/ui"], "apps/packages/ui/package.json", '{ "name": "@acme/ui" }\n'),
+    ("pypi", "api", ["DIR=apps/api", "PROJECT=api"], "apps/api/pyproject.toml", '[project]\nname = "api"\ndynamic = ["version"]\n'),
+    pytest.param("crate", "cli", ["DIR=apps/cli", "CRATE=other"], "note", "", marks=CARGO),
+    pytest.param("files", "cli", ["DIR=apps/cli", "BIN=other"], "note", "", marks=CARGO),
+    ("image", "job", ["MANIFEST=apps/job/VERSION", "IMAGE=ghcr.io/acme/job"], "apps/job/VERSION", "next\n"),
+])
+def test_a_version_the_manifest_does_not_hold_stops_the_plan_before_the_registry(project, kind, part, sets, path, text):
+    (project / path).parent.mkdir(parents=True, exist_ok=True)
+    (project / path).write_text(text)
+    assert add(project, kind, part, *sets).returncode == 0
+    result, output, asked = run_plan(project, part)
+    assert result.returncode != 0 and (output, asked) == ({}, "")
 
 
 # ── the curl installer ───────────────────────────────────────────────────────────────────────────

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.36.2
+
+**Breaking: a version is raised in a release commit, and CI publishes it.** A merge sets no version any more, and testing needs nothing from `ctl`.
+
+- **Removed: `scripts/release/landing.sh` and `scripts/release/versions.sh`**, with `VERSION_PARTS`, `PRODUCT_PART`, `--minor` and `--major`. `fastgate merge` needs no hook. `15_releases.md` § The release commit has the steps that replace them.
+- **Each release workflow reads its part's version from the part's own manifest**, in one step of its plan: `package.json`, `pyproject.toml`, the crate as Cargo reads it, a Go module's newest tag, or for an image the file its new `MANIFEST` names. `TAG_PREFIX` in its env says what stands before the version in the tag: `<part>/v`, or `v` for the product. `plan.sh` and `github-release.sh` take the tag prefix and the version as arguments. A Go part with no tag yet releases nothing, where it was version `0.0.0` before.
+- **Removed: `ctl release status`.** It would need a second copy of what each workflow reads, and the two could disagree. `gh release list` shows what is released, `published.sh <kind> <name> <version>` asks a registry about one version, and `project-release/references/08_changelog-and-notes.md` § The flow has the steps of a release.
+- **Removed: `scripts/db/migrate-test.sh`.** A project with database tests names its own migration command in fastgate's config, as the fastgate skill shows. `ctl db migrate` stays. The oldest `min-version` stays 0.4.4, because the API example's tests need the search path that fastgate puts in each worker's URL from that version on.
+- **`ctl check`'s `releases` rule** asks each release workflow for a `PART`, a `TAG_PREFIX` and a `DIR` that exists, and no longer reads a list of parts.
+
+### Moving a repo made from 0.36.1 or older
+
+1. Delete `scripts/release/landing.sh`, `scripts/release/versions.sh`, `scripts/release/status.sh` and `scripts/db/migrate-test.sh`. Note what `PRODUCT_PART` and each `tag:` line said first.
+2. Take `ctl`, `scripts/release/` and `scripts/config/` from the template, and keep the repo's own verbs.
+3. In `fastgate.toml`, remove `version` and `after` under `[merge]`. Under `[database.<name>]`, name the project's own migration command in `build-template`.
+4. Take each release workflow again with `scripts/add.sh`, and fill its values from the old file. Give `TAG_PREFIX=v` for the old `PRODUCT_PART`, and the old `tag:` prefix for a Go part, because a new prefix would release a released version again.
+5. Take the version rule under `## Working rules` from the template's `AGENTS.md`. Then run `./ctl check`.
+
 ## 0.36.1
 
 **The template carries `fastgate.toml` as a guide only.** fastgate's config belongs to the fastgate skill, so a copy here drifted from it.
@@ -16,7 +34,7 @@
 For the agent that moves a repo which still has `ctl gate` and `ctl merge`:
 
 1. Delete `scripts/gate/`, `scripts/test/test.sh`, `scripts/test/_test-database.sh`, `scripts/release/merge.sh`, `scripts/common/_test-settings.sh`, and the TESTING section of `.env.template`.
-2. Take `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, `scripts/release/` and `scripts/db/migrate-test.sh` from the template. Keep the repo's own verbs and workers, its `[ADAPT]` blocks and its `VERSION_PARTS`.
+2. Take `ctl`, `scripts/common/`, `scripts/worktree/`, `scripts/config/`, and `scripts/release/` from the template. Keep the repo's own verbs and workers and its `[ADAPT]` blocks. For its release workflows, follow 0.36.2 § Moving a repo made from 0.36.1 or older.
 3. Copy the template's `fastgate.toml` and set it up by the steps in its comments. Turn each row of the old `scripts/gate/_targets.sh` into part of fastgate's config, as the fastgate skill says.
 4. Replace `ctl gate` and `ctl merge` with `fastgate gate` and `fastgate merge` in `AGENTS.md`, the README, the hooks and the CI workflow. The template's `AGENTS.md` has the text.
 5. Run `./ctl check` and `fastgate gate --all`, then land the move with one `fastgate merge`.

@@ -38,7 +38,7 @@ Checked on 2026-11-28: `gpui-kit` and `gpui-component` 0.11.0, on `gpui-pre` 0.3
 
 ```text
 apps/desktop/
-├── Cargo.toml          # [package] version is the part's version (VERSION_PARTS); its own Cargo.lock
+├── Cargo.toml          # [package] version is the part's version; its own Cargo.lock
 ├── src/
 │   ├── main.rs         # starts the application, opens the first window; nothing else
 │   ├── app/            # state: GPUI entities, one per thing that changes (the session, a document, a list)

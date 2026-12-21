@@ -5,7 +5,7 @@
 # § crates.io).
 #
 # It runs after the gate passes on the default branch, or by hand. The version is the part's version
-# as the merge set it. A version crates.io already has is never published again, so a rerun is safe;
+# as its manifest holds it. A version crates.io already has is never published again, so a rerun is safe;
 # then the run only makes sure the tag and the GitHub Release exist.
 name: release-crate
 
@@ -28,8 +28,11 @@ concurrency:
 
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-  PART: <part>                          # [ADAPT] the part's name in VERSION_PARTS
-  RELEASE: crate                    # what this file publishes; ctl release status and ctl check read it
+  PART: <part>                          # [ADAPT] the part's name, for the release's title and its files
+  # The tag is this and the version: <part>/v, or v for the product people know the repo by. Never change
+  # it after the first release, because CI would release that version again under the new name.
+  TAG_PREFIX: <part>/v                  # [ADAPT]
+  RELEASE: crate                    # what this file publishes; ctl check reads it
   CRATE: <crate>                        # [ADAPT] the crate's name, as cargo publish -p takes it
   DIR: apps/<app>                       # [ADAPT] the folder of the crate, or of its Cargo workspace
 
@@ -50,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0             # a tag: part reads its version from the tags
+          fetch-depth: 0             # the plan reads the tags
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -58,12 +61,10 @@ jobs:
           cache: false
       - id: plan
         run: |
-          version=$(bash scripts/release/versions.sh --current "$PART")
-          # The crate must be this part, before the registry is asked about it.
-          got=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg c "$CRATE" '.packages[] | select(.name == $c) | .version') \
+          # cargo reads the version, because a workspace member may take it from the workspace.
+          version=$(cd "$DIR" && cargo metadata --no-deps --format-version 1 | jq -er --arg c "$CRATE" '.packages[] | select(.name == $c) | .version') \
             || { echo "::error::no crate $CRATE under $DIR"; exit 1; }
-          [[ $got == "$version" ]] || { echo "::error::the crate $CRATE is $got, but $PART is $version; CRATE names another part's crate"; exit 1; }
-          bash scripts/release/plan.sh "$PART" crate "$CRATE" >> "$GITHUB_OUTPUT"
+          bash scripts/release/plan.sh "$TAG_PREFIX" "$version" crate "$CRATE" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: plan
@@ -91,7 +92,9 @@ jobs:
       - id: again
         # "Re-run failed jobs" keeps the plan job's old answer, so ask again: a version uploaded by a
         # run that failed after, or superseded since, is not published twice.
-        run: bash scripts/release/plan.sh "$PART" crate "$CRATE" | grep '^state=' >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash scripts/release/plan.sh "$TAG_PREFIX" "$VERSION" crate "$CRATE" | grep '^state=' >> "$GITHUB_OUTPUT"
       - id: auth
         if: steps.again.outputs.state == 'new'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
@@ -123,4 +126,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-        run: bash scripts/release/github-release.sh "$PART"   # [ADAPT] --changelog <file> for a part with its own
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash scripts/release/github-release.sh "$PART" "$TAG_PREFIX" "$VERSION"   # [ADAPT] --changelog <file> for a part with its own

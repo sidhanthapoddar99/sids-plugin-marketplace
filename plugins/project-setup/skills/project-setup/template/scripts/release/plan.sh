@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # release/plan.sh — what a release workflow's run builds, and whether it publishes.
 #
-#   bash scripts/release/plan.sh <part> <kind> [<name>]
+#   bash scripts/release/plan.sh <tag prefix> <version> <kind> [<name>]
 #
-# <kind> and <name> are published.sh's: npm, crate, pypi or image with the registry's name for the part,
-# or github-release for a part whose GitHub Release is the publish (files, desktop), with owner/repo,
-# which defaults to GITHUB_REPOSITORY. It prints key=value lines for $GITHUB_OUTPUT:
+# The workflow reads <version> from the part's own manifest and gives its TAG_PREFIX. <kind> and <name>
+# are published.sh's: npm, crate, pypi or image with the registry's name for the part, or github-release
+# for a part whose GitHub Release is the publish (files, desktop), with owner/repo, which defaults to
+# GITHUB_REPOSITORY. It prints key=value lines for $GITHUB_OUTPUT:
 #
-#   sha       the commit to build: the commit the version's tag names when the tag exists (a tag: part,
-#             or a version released before), else HEAD, so a version's files come from one commit
-#   version   the part's version, as versions.sh --current reads it
-#   tag       the version's tag name
+#   sha       the commit to build: the commit the version's tag names when the tag exists (a version
+#             released before, or a Go module's, whose tag is its version), else HEAD, so a version's
+#             files come from one commit
+#   version   the version it was given
+#   tag       the version's tag name, <tag prefix><version>
 #   state     new          publish it
 #             published    the registry has it; the release job finishes the tag and the GitHub Release
 #             superseded   a higher version of the part is tagged already, so this one is never
@@ -20,13 +22,15 @@
 # plan job's old answer, and a run re-run hours later must act on what is true then. It writes nothing.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$here/_workflows.sh"
 die() { printf 'plan: %s\n' "$*" >&2; exit 1; }
-(( $# >= 2 && $# <= 3 )) || die "usage: plan.sh <part> <npm|crate|pypi|image|github-release> [<name>]"
-part=$1 kind=$2 name=${3:-}
+(( $# >= 3 && $# <= 4 )) || die "usage: plan.sh <tag prefix> <version> <npm|crate|pypi|image|github-release> [<name>]"
+prefix=$1 version=$2 kind=$3 name=${4:-}
+[[ -n $prefix ]] || die "no tag prefix; set TAG_PREFIX in the workflow's env"
+is_version "$version" || die "'$version' is not x.y.z; the workflow reads it from the part's manifest"
 
-version=$(bash "$here/versions.sh" --current "$part")
-tag=$(bash "$here/versions.sh" --tag "$part")
-newest=$(bash "$here/versions.sh" --newest "$part")
+tag=$prefix$version
+newest=$(tagged_versions "$prefix" | tail -1)
 sha=$(git rev-parse HEAD)
 if tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then sha=$tagged; fi
 
@@ -43,6 +47,6 @@ fi
 
 printf 'sha=%s\nversion=%s\ntag=%s\nstate=%s\n' "$sha" "$version" "$tag" "$state"
 case $state in
-  superseded) printf 'plan: %s %s is superseded: %s is tagged already, so this version is skipped\n' "$part" "$version" "$newest" >&2 ;;
-  *) printf 'plan: %s %s (%s) is %s; build from %s\n' "$part" "$version" "$tag" "$state" "${sha:0:12}" >&2 ;;
+  superseded) printf 'plan: %s is superseded: %s is tagged already, so this version is skipped\n' "$tag" "$newest" >&2 ;;
+  *) printf 'plan: %s is %s; build from %s\n' "$tag" "$state" "${sha:0:12}" >&2 ;;
 esac
