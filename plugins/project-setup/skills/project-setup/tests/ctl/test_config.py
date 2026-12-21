@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -147,6 +148,77 @@ def test_check_refuses_code_that_names_a_doc_page_or_tracker_issue(tmp_path: Pat
     assert "apps/api/main.py:1 names a doc page or tracker issue" in result.stderr
     assert "apps/api/main.py:3 names a doc page or tracker issue" in result.stderr
     assert "README.md" not in result.stderr
+
+
+def test_check_reads_every_source_file_with_one_wc_and_one_grep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A process for each file takes seconds in a large repo, so more files must not start more processes."""
+    root, tools = tmp_path / "repo", tmp_path / "tools"
+    root.mkdir()
+    tools.mkdir()
+    scaffold_check(root, "API_PORT=8000\n")
+    calls = tmp_path / "calls"
+    for tool in ("wc", "grep"):
+        real = shutil.which(tool)
+        (tools / tool).write_text(f'#!/bin/sh\necho {tool} >> "{calls}"\nexec {real} "$@"\n')
+        (tools / tool).chmod(0o755)
+
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+
+    def started() -> int:
+        calls.write_text("")
+        result = run_worker(root, CHECK)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return len(calls.read_text().splitlines())
+
+    (root / "apps/api/first.py").write_text("x = 1\n")
+    one = started()
+    for number in range(60):
+        (root / f"apps/api/more{number}.py").write_text("x = 1\n")
+    assert started() == one
+
+
+def test_the_template_installs_the_rust_lint_tools() -> None:
+    """A rustup with the minimal profile installs neither unless .mise.toml names it."""
+    rust = tomllib.loads((TEMPLATE / ".mise.toml").read_text())["tools"]["rust"]
+    assert set(rust["components"].split(",")) == {"clippy", "rustfmt"}
+
+
+def test_check_reads_names_with_spaces_and_only_text(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    api = tmp_path / "apps/api"
+    (api / "too long.py").write_text("x = 1\n" * 501)
+    (api / "fits.py").write_text("x = 1\n" * 500)
+    (api / "a pointer: here.py").write_text("x = 1\n# see references/02_env.md\n")
+    (api / "picture.bin").write_bytes(b"\0references/02_env.md\n")
+    (api / "recorded.py").write_text("# see references/02_env.md\n" * 2)
+    with (tmp_path / "AGENTS.md").open("a") as brief:
+        brief.write("## Exceptions to the standard layout\n\n- doc-pointer apps/api/recorded.py: it names one on purpose.\n")
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 1
+    assert "apps/api/too long.py has 501 lines" in result.stderr
+    assert "fits.py" not in result.stderr
+    assert "apps/api/a pointer: here.py:2 names a doc page or tracker issue" in result.stderr
+    assert "picture.bin" not in result.stderr
+    assert "recorded.py" not in result.stderr
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file, whatever its mode")
+def test_check_names_a_file_it_cannot_read_and_still_reads_the_others(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    api = tmp_path / "apps/api"
+    (api / "closed.py").write_text("x = 1\n")
+    (api / "closed.py").chmod(0)
+    (api / "long.py").write_text("x = 1\n" * 501)
+    (api / "pointer.py").write_text("# see references/02_env.md\n")
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 1
+    assert "a source file could not be read" in result.stderr
+    assert "apps/api/closed.py" in result.stderr
+    assert "apps/api/long.py has 501 lines" in result.stderr
+    assert "the check still passes" not in result.stdout
+    assert "the doc pointer rule did not finish" in result.stderr
+    assert "apps/api/pointer.py:1 names a doc page or tracker issue" in result.stderr
+    assert "▸ compose files" in result.stdout, "the later rules run too"
 
 
 def git_commit(root: Path, message: str) -> None:

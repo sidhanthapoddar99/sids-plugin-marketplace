@@ -4,7 +4,9 @@
 [tools]
 python = "<version>"          # Python apps and their manager.py
 uv = "latest"                 # Python apps: environments, dependencies, runs
-rust = "stable"               # Rust apps
+# Rust apps. The lint needs both components, and a rustup with the minimal profile leaves them out. A
+# rust-toolchain.toml that names them does not help, because mise sets RUSTUP_TOOLCHAIN, which goes first.
+rust = { version = "stable", components = "clippy,rustfmt" }
 watchexec = "<version>"       # the Rust dev watcher (scripts/dev/rust-watch.ts)
 bun = "latest"                # TypeScript apps and the Rust dev watcher
 go = "<version>"              # the Go CLI

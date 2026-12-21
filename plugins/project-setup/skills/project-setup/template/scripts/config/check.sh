@@ -73,9 +73,9 @@ rc=0; sf=0
 fail() { err "$*"; rc=1; sf=1; }
 # exception_recorded <text> — 0 when a line under "## Exceptions to the standard layout" in AGENTS.md
 # holds <text>, because a recorded exception is a decision, not drift.
-exception_recorded() {
-  [[ -f AGENTS.md ]] && awk '/^## Exceptions to the standard layout/{f=1;next} /^## /{f=0} f' AGENTS.md | grep -qF -- "$1"
-}
+exceptions=''
+if [[ -f AGENTS.md ]]; then exceptions=$(awk '/^## Exceptions to the standard layout/{f=1;next} /^## /{f=0} f' AGENTS.md); fi
+exception_recorded() { [[ $exceptions == *"$1"* ]]; }
 # repo_files <dir>… — every file git sees below the dirs, untracked ones included; outside git, every
 # file below them, build output left out.
 repo_files() {
@@ -94,8 +94,8 @@ step "versions"
 # Every file here holds a '<version>' placeholder in the shipped template. A placeholder in
 # .mise.toml or a manifest makes mise, uv, cargo and go fail, so ctl setup refuses to run until
 # each is resolved (with the user, never from memory).
-manifest_list=$(mktemp) || die "cannot create source manifest list"
-trap 'rm -f "$manifest_list"' EXIT
+manifest_list=$(mktemp) && sources=$(mktemp) && scan_hits=$(mktemp) || die "cannot create the temporary file lists"
+trap 'rm -f "$manifest_list" "$sources" "$scan_hits"' EXIT
 discover_source_manifests > "$manifest_list" || fail "source package discovery failed"
 mapfile -d '' -t source_manifests < "$manifest_list"
 for manifest in "$CTL_ROOT/.mise.toml" "$CTL_ROOT/mise.toml" "${source_manifests[@]}"; do
@@ -193,11 +193,11 @@ brief_bytes=0 brief_count=0
 while IFS= read -r f; do
   [[ -f $f ]] || continue
   brief_count=$(( brief_count + 1 ))
-  dir=$(dirname "$f"); if [[ $dir == . ]]; then claude=CLAUDE.md; else claude="$dir/CLAUDE.md"; fi
+  if [[ $f == */* ]]; then claude="${f%/*}/CLAUDE.md"; else claude=CLAUDE.md; fi
   if [[ -L $claude || ! -f $claude ]]; then fail "$claude missing — write it as the one line '@AGENTS.md'"
-  elif [[ "$(tr -d '[:space:]' < "$claude")" != "@AGENTS.md" ]]; then fail "$claude must be exactly '@AGENTS.md'"; fi
-  lines=$(wc -l < "$f"); (( lines <= BRIEF_MAX_LINES )) || fail "$f has $lines lines; the limit is $BRIEF_MAX_LINES — move detail to a README the file points at"
-  brief_bytes=$(( brief_bytes + $(wc -c < "$f") ))
+  elif text=$(<"$claude"); [[ ${text//[[:space:]]/} != "@AGENTS.md" ]]; then fail "$claude must be exactly '@AGENTS.md'"; fi
+  read -r lines bytes < <(wc -lc < "$f"); (( lines <= BRIEF_MAX_LINES )) || fail "$f has $lines lines; the limit is $BRIEF_MAX_LINES — move detail to a README the file points at"
+  brief_bytes=$(( brief_bytes + bytes ))
   while IFS= read -r hit; do fail "$f:$hit holds a date — state the current rule, and keep its history in git and the tracker"; done \
     < <(grep -nE '(^|[^0-9])20[0-9]{2}-[0-9]{2}-[0-9]{2}([^0-9]|$)' "$f" | cut -d: -f1)
 done < <(brief_files AGENTS.md)
@@ -220,8 +220,8 @@ step "lint config"
 # One config per ecosystem, beside the manifest, because a linter run without it reports only its
 # defaults. Packages and the database folder count when they carry a manifest; node_modules never.
 while IFS= read -r m; do
-  d=$(dirname "$m")
-  case "$(basename "$m")" in
+  d=${m%/*}
+  case "${m##*/}" in
     pyproject.toml) grep -qE '^\[tool\.ruff' "$m" || fail "$m has no [tool.ruff] section — the complexity floor (C901 at 10) is unset" ;;
     package.json)   [[ -d $d/src ]] || continue   # a manifest with no source (packages/tsconfig) has nothing to lint
                     [[ -f $d/.oxlintrc.json ]] || fail "$d has no .oxlintrc.json — oxlint runs with defaults and no size or depth floor" ;;
@@ -232,6 +232,9 @@ done < <(find apps -maxdepth 3 \( -name pyproject.toml -o -name package.json -o 
           -not -path '*/node_modules/*' -not -path '*/target/*' -not -path '*/.venv/*' -not -path '*/crates/*' 2>/dev/null | sort)
 pass "every app ships its lint config"
 
+# The files the next two rules read, one name a line, listed once for both.
+while IFS= read -r f; do if [[ -f $f ]]; then printf '%s\n' "$f"; fi; done < <(repo_files ctl apps scripts docker) > "$sources"
+
 step "source size"
 # A file past 500 lines is hard to read whole and often holds more than one job, so it is named. It
 # is a warning, never a failure, because a long file can be the right shape. Generated files (under a
@@ -239,14 +242,17 @@ step "source size"
 # not count. A file that stays long on purpose is recorded as 'size-cap <path>' under the exceptions,
 # which silences it.
 SOURCE_WARN_LINES=500 long=0
-while IFS= read -r f; do
-  [[ -f $f ]] || continue
-  case "$f" in */generated/*|*.gen.*|*.d.ts|*.min.js) continue ;; esac
-  lines=$(wc -l < "$f"); (( lines > SOURCE_WARN_LINES )) || continue
+# One wc counts them all, because a process for each file takes seconds in a large repo. wc also prints a
+# total, one for each batch when the names do not fit on one command line, and in the C locale it says "total".
+{ grep -E '(^ctl$|^(apps|scripts)/.*\.(py|ts|tsx|js|jsx|mjs|rs|go|sh|css)$)' "$sources" | grep -vE '/generated/|\.gen\.|\.d\.ts$|\.min\.js$' || true; } \
+  | tr '\n' '\0' | LC_ALL=C xargs -0 -r wc -l -- > "$scan_hits" || fail "a source file could not be read (named above), so its size is unknown"
+while read -r lines f; do
+  (( lines > SOURCE_WARN_LINES )) && [[ $f != total ]] || continue
   exception_recorded "size-cap $f" && continue
   warn "$f has $lines lines — consider a split, or record 'size-cap $f' in AGENTS.md"; long=$(( long + 1 ))
-done < <(repo_files ctl apps scripts | grep -E '(^ctl$|\.(py|ts|tsx|js|jsx|mjs|rs|go|sh|css)$)')
-if (( long )); then say "  $long file(s) over $SOURCE_WARN_LINES lines (a warning; the check still passes)"
+done < "$scan_hits"
+if (( long && sf )); then say "  $long file(s) over $SOURCE_WARN_LINES lines, among those that could be read"
+elif (( long )); then say "  $long file(s) over $SOURCE_WARN_LINES lines (a warning; the check still passes)"
 else pass "no source file over $SOURCE_WARN_LINES lines"; fi
 
 step "doc pointers"
@@ -255,11 +261,14 @@ step "doc pointers"
 # documentation side and is not read here. A file whose code names such a path on purpose is recorded
 # as 'doc-pointer <path>' under the exceptions.
 DOC_POINTER='references/[0-9]{2}[a-z]?_[a-z0-9-]+\.md|data/(tasks|todo)/[0-9]{4}-'
-while IFS= read -r f; do
-  [[ -f $f ]] && ! exception_recorded "doc-pointer $f" || continue
-  while IFS= read -r line; do fail "$f:$line names a doc page or tracker issue — write the rule into the comment instead"; done \
-    < <(grep -nIE -- "$DOC_POINTER" "$f" | cut -d: -f1)
-done < <(repo_files ctl apps scripts docker | grep -vE '\.md$')
+# One grep reads them all. It exits 1 when nothing matches, and 2 when it could not read a file.
+{ grep -v '\.md$' "$sources" || true; } | tr '\n' '\0' \
+  | xargs -0 -r sh -c 'grep -HnIE --null -e "$0" -- "$@" || [ $? = 1 ]' "$DOC_POINTER" > "$scan_hits" \
+  || fail "a file could not be read (named above), so the doc pointer rule did not finish"
+while IFS= read -r -d '' f && IFS=: read -r line _; do
+  exception_recorded "doc-pointer $f" && continue
+  fail "$f:$line names a doc page or tracker issue — write the rule into the comment instead"
+done < "$scan_hits"
 pass "no code, script or compose file names a doc page or tracker issue"
 
 step "migrations"
@@ -462,22 +471,25 @@ timeout_health_rule() {
   return "$named"
 }
 
-if [[ "$(docker_state)" == ok ]] && (( have_env )); then
+docker=$(docker_state)
+if [[ $docker == ok ]] && (( have_env )); then
   step "compose config (the root .env file supplies \${VAR}, resolved as ctl up hands them on)"
   # every config must stand alone
-  declare -A cfg_hung=()
+  declare -A cfg_hung=() cfg_model=()
   mapfile -t cfgs < <(list_configs)
   (( ${#cfgs[@]} )) || fail "no config in $DOCKER_DIR/ (docker/compose.<name>.yaml)"
   for c in "${cfgs[@]}"; do
-    if out=$(compose_cmd -f "$(config_file "$c")" config -q 2>&1); then ok "config $c"
-    else fail "config $c — $out"; fi
+    # One call validates the config and gives the model the rules below read. compose writes a problem to stderr.
+    if cfg_model[$c]=$(compose_cmd -f "$(config_file "$c")" config --format json 2>"$scan_hits"); then ok "config $c"
+    else unset "cfg_model[$c]"; fail "config $c — $(<"$scan_hits")"; fi
   done
   # ctl builds every service with build: from source, so each says pull_policy: never: a missing image
   # is then an error, never a download from a registry
   have_jq() { command -v jq >/dev/null; }
   if require_tools jq; then
     for c in "${cfgs[@]}"; do
-      model=$(compose_cmd -f "$(config_file "$c")" config --format json 2>/dev/null) || continue   # named above
+      [[ -v cfg_model[$c] ]] || continue   # named above
+      model=${cfg_model[$c]}
       pulled=$(jq -r '.services | to_entries[] | select(.value.build != null and .value.pull_policy != "never") | .key' <<< "$model" | join_sp) \
         || { fail "config $c: jq cannot read the compose model, so the pull_policy rule did not run"; continue; }
       if [[ -n $pulled ]]; then fail "config $c: $pulled built from source without pull_policy: never — compose would pull a missing image from REGISTRY"
@@ -494,11 +506,12 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
   while IFS= read -r m; do [[ -z $m ]] && continue
     mapfile -t blank < <(modifier_blank_keys "$m")
     if (( ${#blank[@]} )); then warn "+$m — skipped: needs ${blank[*]} set in .env (ctl up refuses it the same way)"; continue; fi
-    fits=(); for c in "${cfgs[@]}"; do modifier_fits "$c" "$m" && fits+=("$c"); done
-    # A modifier may add a health check, or one that runs timeout, to a service of the config.
-    for c in "${fits[@]}"; do
-      if have_jq && model=$(compose_cmd -f "$(config_file "$c")" -f "$(modifier_file "$m")" config --format json 2>/dev/null) \
-        && hung=$(timeout_health_services "$model"); then
+    fits=()
+    for c in "${cfgs[@]}"; do
+      model=$(compose_cmd -f "$(config_file "$c")" -f "$(modifier_file "$m")" config --format json 2>/dev/null) || continue
+      fits+=("$c")
+      # A modifier may add a health check, or one that runs timeout, to a service of the config.
+      if have_jq && hung=$(timeout_health_services "$model"); then
         timeout_health_rule "+$m on config $c ($(modifier_file "$m"))" "$hung" "${cfg_hung[$c]:-}" || true
       fi
     done
@@ -506,7 +519,7 @@ if [[ "$(docker_state)" == ok ]] && (( have_env )); then
     else fail "+$m fits no config — $(compose_cmd -f "$BASE" -f "$(modifier_file "$m")" config -q 2>&1 | head -1)"; fi
   done < <(list_modifiers)
 else
-  warn "compose validation skipped — docker: $(docker_state) · env files present: $have_env"
+  warn "compose validation skipped — docker: $docker · env files present: $have_env"
 fi
 
 LOG_INDENT=""; hr

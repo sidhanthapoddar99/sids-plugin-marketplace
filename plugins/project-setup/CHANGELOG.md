@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.36.4
+
+**`ctl check` is much faster, with the same rules and messages.** On one developer machine, a copy of the template with 10,500 files went from about 60 s to 1.2 s, and the plain template with a filled `.env` from 3.2 s to 0.9 s.
+
+- The source size and doc pointer rules read all files with one `wc` and one `grep`. Before, they started several processes for each file.
+- Each Compose config, and each modifier on a config, is rendered once. Before, one call validated it and a second one read it.
+- **A source file the check cannot read is now named and fails it**, and the later rules still run. Before, such a file stopped the check halfway.
+
+**mise installs rustfmt and Clippy with Rust on every machine.** The template's `.mise.toml` names both. Before, a machine whose rustup uses the `minimal` profile got neither, so the lint could not run there. A `rust-toolchain.toml` that names them did not help, because mise sets `RUSTUP_TOOLCHAIN`, which goes first.
+
+**Corrected below, in 0.36.3:** fastgate 0.5.0 does not make you move a `[database.<name>]` into a resource file.
+
+### Moving a repo made from 0.36.3 or older
+
+1. Take `scripts/config/check.sh` from the template, and keep the repo's own rules.
+2. With a Rust app, write the Rust line of `.mise.toml` as `rust = { version = "<your version>", components = "clippy,rustfmt" }`. Then run `./ctl setup` and `./ctl check`.
+
 ## 0.36.3
 
 **Breaking: the template needs fastgate 0.5.0.** From that version a database, or any other service a test uses, is a resource file with the project's own commands.
@@ -10,7 +27,7 @@
 
 ### Moving a repo made from 0.36.2 or older
 
-1. Ask the user before you run `fastgate update`, because every project on the machine shares the program. Then follow the fastgate skill's notes on updating to 0.5.0, which move each `[database.<name>]` into a resource file.
+1. Ask the user before you run `fastgate update`, because every project on the machine shares the program. Then follow the fastgate skill's notes on updating to 0.5.0. A `[database.<name>]` still works there, and nothing in it has to move.
 2. Check each resource file against step 5 of the template's `fastgate.toml`, and set `min-version` to 0.5.0 or newer. CI installs the version it names.
 3. Take `scripts/config/` from the template. Then run `fastgate check` and `./ctl check`.
 

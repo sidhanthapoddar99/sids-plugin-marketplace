@@ -190,6 +190,7 @@ def test_digest_masks_only_adapt_blocks(tmp_path: Path) -> None:
         ('jq = "1.8.1"   # ctl itself\n', "jq", "jq is declared in .mise.toml: run ctl setup to install it"),
         ('bun = "1.0.0"\n', "jq", "declare jq in .mise.toml and run ctl setup"),
         ('rust = "stable"\n', "cargo", "rust is declared in .mise.toml: run ctl setup"),
+        ('rust = { version = "stable", components = "clippy,rustfmt" }\n', "cargo", "rust is declared in .mise.toml: run ctl setup"),
     ],
 )
 def test_missing_tool_names_its_install_step(tmp_path: Path, declaration: str, tool: str, hint: str) -> None:
