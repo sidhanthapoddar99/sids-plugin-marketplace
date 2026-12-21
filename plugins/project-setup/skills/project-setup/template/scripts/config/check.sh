@@ -35,11 +35,8 @@ Rules
             200 lines, all of them together at most 32 KiB, and none holds a date (YYYY-MM-DD)
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
-  fastgate  fastgate.toml is set up (the template ships it as comments: the steps to set it up) · a
-            target runs ctl check and keeps no pass (cache-inputs = \"never\") · once an app holds a
-            manifest, [gate] without names neither lint nor typecheck, and that target stands on the check
-            rung, so an app is never green with code nothing checked. AGENTS.md may record
-            'gate-without <rung>' as an exception
+  fastgate  fastgate.toml is set up (the template ships it as comments: the steps to set it up), and
+            its min-version is 0.4.4 or newer. Its shape is fastgate's: `fastgate check` proves it
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —
             a linter run without its config reports only its defaults, and ruff's default has no complexity rule

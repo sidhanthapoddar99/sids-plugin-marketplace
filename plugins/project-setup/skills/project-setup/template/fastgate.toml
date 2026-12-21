@@ -27,18 +27,11 @@
 #      template's .fastgate/ folder when it has one.
 #    - Prove it with `fastgate check`, then commit fastgate.toml and .fastgate/ together.
 #
-#    What this repository's ctl needs of the config (`ctl check` holds it to the first two):
-#    - A target that runs `./ctl check` on every change and keeps no pass (`reads = ["**"]`,
-#      `cache-inputs = "never"`), because it reads the ignored .env, Docker and the storage folders,
-#      which no stored pass can notice. The starter's `repo-contract` target is this one.
-#    - Once an app holds code, its linter and type checker run, so `[gate] without` names neither
-#      `lint` nor `typecheck`.
-#    - `[merge]` runs this repo's two landing steps: `version = ["bash", "scripts/release/landing.sh",
-#      "version", "{base}"]` before the gate, and `after = ["bash", "scripts/release/landing.sh",
-#      "landed", "{commit}"]` once the branch has landed.
-#    - A suite that needs PostgreSQL runs on a `[database.<name>]` whose `build-template` is
-#      `["bash", "scripts/db/migrate-test.sh"]`, with `build-env = { DATABASE_URL = "{url}",
-#      DATABASE_CONTAINER = "{container}" }`. That needs fastgate 0.4.4 or newer.
+#    Then wire this template's own hooks into it:
+#    - `[merge]`: `version = ["bash", "scripts/release/landing.sh", "version", "{base}"]` and
+#      `after = ["bash", "scripts/release/landing.sh", "landed", "{commit}"]`.
+#    - A database: `build-template = ["bash", "scripts/db/migrate-test.sh"]`.
+#    And set `[general] min-version = "X.Y.Z"`, which must be at least 0.4.4.
 #
 # 5. More: https://github.com/sidhanthapoddar99/fastgate (README § Install, and the skill under
 #    plugins/fastgate/skills/fastgate/).

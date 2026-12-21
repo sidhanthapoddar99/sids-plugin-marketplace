@@ -53,22 +53,8 @@ def scaffold_check(root: Path, body: str) -> None:
 # A fastgate config set up as the fastgate skill's starter sets one up: the template ships only the
 # steps, as comments, so a test that needs a passing `ctl check` writes the set-up files itself.
 FASTGATE_CONFIG = '[general]\nmin-version = "0.4.4"\n\n[boundaries]\ndocs = "exclude"\n\n[gate]\nwithout = ["lint", "typecheck"]\n'
-REPO_BOUNDARY = """paths = ["ctl", "scripts/**", "fastgate.toml", ".fastgate/**"]
-
-[target.repo-contract]
-description = "The repository's layout and settings"
-runner = "command"
-# rung = "check"
-command = ["./ctl", "check"]
-reads = ["**"]
-cache-inputs = "never"
-"""
-
-
 def set_up_fastgate(root: Path) -> None:
     (root / "fastgate.toml").write_text(FASTGATE_CONFIG)
-    (root / ".fastgate/boundaries").mkdir(parents=True)
-    (root / ".fastgate/boundaries/repo.toml").write_text(REPO_BOUNDARY)
 
 
 def test_check_accepts_mixed_setting_kinds_and_blank_secrets(tmp_path: Path) -> None:
@@ -104,30 +90,21 @@ def edit(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new))
 
 
-def test_check_holds_the_fastgate_config_to_the_apps_it_tests(tmp_path: Path) -> None:
+def test_check_asks_only_that_fastgate_is_set_up_and_new_enough(tmp_path: Path) -> None:
+    """The config's shape is fastgate's, so ctl check holds it to a min-version this template's hooks
+    work with and to nothing else."""
     scaffold_check(tmp_path, "API_PORT=8000\n")
-    config, repo = tmp_path / "fastgate.toml", tmp_path / ".fastgate/boundaries/repo.toml"
-    assert run_worker(tmp_path, CHECK).returncode == 0, "no app holds code yet"
-    (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
-    result = run_worker(tmp_path, CHECK)
-    assert result.returncode != 0
-    for failure in ("[gate] without names lint", "[gate] without names typecheck", 'give it rung = "check"'):
-        assert failure in result.stderr
-    edit(config, 'without = ["lint", "typecheck"]', 'without = [\n    "typecheck",  # no types yet\n]')
-    edit(repo, '# rung = "check"', 'rung = "check"')
-    result = run_worker(tmp_path, CHECK)
-    assert "names typecheck" in result.stderr
-    assert "names lint" not in result.stderr
-    with (tmp_path / "AGENTS.md").open("a") as brief:
-        brief.write("## Exceptions to the standard layout\n\n- gate-without typecheck: the api has no types yet.\n")
-    result = run_worker(tmp_path, CHECK)
-    assert result.returncode == 0, result.stderr
-    edit(repo, '["./ctl", "check"]', '[\n    "./ctl",\n    "check",\n]')
+    config = tmp_path / "fastgate.toml"
     assert run_worker(tmp_path, CHECK).returncode == 0
-    edit(repo, 'cache-inputs = "never"', 'cache-inputs = "auto"')
-    assert 'give it cache-inputs = "never"' in run_worker(tmp_path, CHECK).stderr
-    edit(repo, '"check",\n', '"status",\n')
-    assert "no fastgate target runs ctl check" in run_worker(tmp_path, CHECK).stderr
+    (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
+    assert run_worker(tmp_path, CHECK).returncode == 0, "the gate's rungs are fastgate's to judge"
+    for version in ("0.4.5", "0.10.0", "1.0.0"):
+        edit(config, config.read_text().split('"')[1], version)
+        assert run_worker(tmp_path, CHECK).returncode == 0, version
+    edit(config, '"1.0.0"', '"0.4.3"')
+    assert "min-version 0.4.3 is older than 0.4.4" in run_worker(tmp_path, CHECK).stderr
+    edit(config, 'min-version = "0.4.3"\n', "")
+    assert "fastgate.toml sets no min-version" in run_worker(tmp_path, CHECK).stderr
     config.unlink()
     assert "fastgate.toml missing" in run_worker(tmp_path, CHECK).stderr
 
@@ -141,7 +118,7 @@ def test_check_names_the_template_fastgate_config_as_not_set_up(tmp_path: Path) 
     result = run_worker(tmp_path, CHECK)
     assert result.returncode != 0
     assert "fastgate.toml is not set up yet: follow the steps in its comments" in result.stderr
-    assert "runs ctl check" not in result.stderr, "nothing else of the fastgate rules runs on a file not set up"
+    assert "min-version" not in result.stderr, "nothing else of the fastgate rules runs on a file not set up"
 
 
 def test_check_warns_about_long_source_files_without_failing(tmp_path: Path) -> None:

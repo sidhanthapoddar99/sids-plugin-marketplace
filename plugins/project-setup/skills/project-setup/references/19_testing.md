@@ -35,6 +35,6 @@ A review pass is different: a second person or model judges a finished state. `A
 | `scripts/db/migrate-test.sh` | Builds the test database with the migration image production runs |
 | `scripts/test/e2e.sh` | Brings up a throwaway stack for the browser suite |
 
-The config's shape is the `fastgate` skill's, so this skill ships none. What this repo needs of it: a target that runs `ctl check` on every change and keeps no pass, each app's linter, type checker and tests once the app holds code, and `fastgate merge` running `scripts/release/landing.sh`. `fastgate.toml`'s comments say each one in full.
+The config's shape is the `fastgate` skill's, so this skill ships none. fastgate does not depend on `ctl`, and database tests are fastgate's: it starts the server, builds the template database and gives each worker its copy, URL and search path. This repo adds only its own hooks, which `fastgate.toml`'s comments name: `scripts/release/landing.sh` around `fastgate merge`, and `scripts/db/migrate-test.sh`, which only runs the project's migrations, as a database's build step.
 
 fastgate is installed once per user, not per project. `ctl setup` and `ctl status` say when it is missing or older than `fastgate.toml` needs, and print the command. Run that command only when the user agrees, because every project on the machine shares the program.
