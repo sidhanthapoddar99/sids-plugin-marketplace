@@ -1,9 +1,9 @@
 """The database fixtures of the api's tests.
 
-fastgate starts a PostgreSQL server for each pytest-xdist worker, gives it a migrated database of
-its own, and drops it when the run ends. TEST_WORKER_DATABASE_URLS lists one URL per worker, in
-worker order. One server per worker, because Docker Desktop forwards only about 175 new connections
-a second to one container.
+The project's fastgate resource file gives each pytest-xdist worker a migrated database of its own and
+removes it when the run ends. Its commands set TEST_WORKER_DATABASE_URLS: one URL per worker, in
+worker order, separated by spaces. Each URL's search path finds the app's tables, because the tests
+name them without a schema.
 """
 
 import os
@@ -22,7 +22,7 @@ def worker_index(worker: str, servers: int) -> int:
     if not 0 <= index < servers:
         pytest.fail(
             f"no test database for {worker}: TEST_WORKER_DATABASE_URLS lists {servers}. "
-            "Run this suite with fastgate, which starts one server per worker",
+            "Run this suite with fastgate, whose resource file sets it",
             pytrace=False,
         )
     return index

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.36.3
+
+**Breaking: the template needs fastgate 0.5.0.** From that version a database, or any other service a test uses, is a resource file with the project's own commands.
+
+- **`fastgate.toml`'s comments have a step for resources**: one file per resource in `.fastgate/resources/`, what `inputs`, `prepare`, `start`, `ready`, `stop` and `release` are for, helper scripts in `.fastgate/resources/scripts/`, tools called directly and never through a wrapper such as `ctl`, and no read of `.env`. The fastgate skill has the exact keys and the recipes. The advice on `build-template` is gone.
+- **`ctl check` asks for `min-version` 0.5.0 or newer**, the first fastgate with resource files.
+- The API example's tests read `TEST_WORKER_DATABASE_URLS` as before. The project's resource file sets it, and puts the search path in each URL.
+
+### Moving a repo made from 0.36.2 or older
+
+1. Ask the user before you run `fastgate update`, because every project on the machine shares the program. Then follow the fastgate skill's notes on updating to 0.5.0, which move each `[database.<name>]` into a resource file.
+2. Check each resource file against step 5 of the template's `fastgate.toml`, and set `min-version` to 0.5.0 or newer. CI installs the version it names.
+3. Take `scripts/config/` from the template. Then run `fastgate check` and `./ctl check`.
+
 ## 0.36.2
 
 **Breaking: a version is raised in a release commit, and CI publishes it.** A merge sets no version any more, and testing needs nothing from `ctl`.
