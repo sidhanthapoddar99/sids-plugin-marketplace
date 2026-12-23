@@ -25,8 +25,8 @@
 #      first and run `fastgate init`, which writes no file over an existing one.
 #    - Replace this whole file with the result, edited for this project's apps, and add the
 #      template's .fastgate/ folder when it has one.
-#    - Set `[general] min-version = "X.Y.Z"`, which must be at least 0.5.0, the first fastgate with the
-#      resource files of step 5.
+#    - Set `[general] min-version = "X.Y.Z"`, which must be at least 0.7.0, the oldest
+#      fastgate a new project should start on.
 #    - Prove it with `fastgate check`, then commit fastgate.toml and .fastgate/ together.
 #
 # 5. Give the tests what they need outside the checkout, such as a database, object storage or a mock

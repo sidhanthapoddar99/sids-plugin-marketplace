@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.5
+
+**`ctl check` asks for `min-version` 0.7.0 or newer** in `fastgate.toml`. Before, it took 0.5.0, so a new project could start on an old fastgate.
+
+### Moving a repo made from 0.36.4 or older
+
+A repo keeps its own copy of the check, so nothing changes until you take the new one.
+
+1. Ask the user before you run `fastgate update`, because every project on the machine shares the program.
+2. Set `min-version` in `fastgate.toml` to 0.7.0 or newer. CI installs the version it names.
+3. Take `scripts/config/_fastgate-rules.sh` from the template, then run `./ctl check`.
+
 ## 0.36.4
 
 **`ctl check` is much faster, with the same rules and messages.** On one developer machine, a copy of the template with 10,500 files went from about 60 s to 1.2 s, and the plain template with a filled `.env` from 3.2 s to 0.9 s.

@@ -53,7 +53,7 @@ def scaffold_check(root: Path, body: str) -> None:
 
 # A fastgate config set up as the fastgate skill's starter sets one up: the template ships only the
 # steps, as comments, so a test that needs a passing `ctl check` writes the set-up files itself.
-FASTGATE_CONFIG = '[general]\nmin-version = "0.5.0"\n\n[boundaries]\ndocs = "exclude"\n\n[gate]\nwithout = ["lint", "typecheck"]\n'
+FASTGATE_CONFIG = '[general]\nmin-version = "0.7.0"\n\n[boundaries]\ndocs = "exclude"\n\n[gate]\nwithout = ["lint", "typecheck"]\n'
 def set_up_fastgate(root: Path) -> None:
     (root / "fastgate.toml").write_text(FASTGATE_CONFIG)
 
@@ -92,19 +92,19 @@ def edit(path: Path, old: str, new: str) -> None:
 
 
 def test_check_asks_only_that_fastgate_is_set_up_and_new_enough(tmp_path: Path) -> None:
-    """The config's shape is fastgate's, so ctl check holds it to a min-version that has
-    resource files and to nothing else."""
+    """The config's shape is fastgate's, so ctl check holds it to a min-version that is
+    new enough and to nothing else."""
     scaffold_check(tmp_path, "API_PORT=8000\n")
     config = tmp_path / "fastgate.toml"
     assert run_worker(tmp_path, CHECK).returncode == 0
     (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
     assert run_worker(tmp_path, CHECK).returncode == 0, "the gate's rungs are fastgate's to judge"
-    for version in ("0.5.1", "0.10.0", "1.0.0"):
+    for version in ("0.7.1", "0.10.0", "1.0.0"):
         edit(config, config.read_text().split('"')[1], version)
         assert run_worker(tmp_path, CHECK).returncode == 0, version
-    edit(config, '"1.0.0"', '"0.4.5"')
-    assert "min-version 0.4.5 is older than 0.5.0" in run_worker(tmp_path, CHECK).stderr
-    edit(config, 'min-version = "0.4.5"\n', "")
+    edit(config, '"1.0.0"', '"0.6.2"')
+    assert "min-version 0.6.2 is older than 0.7.0" in run_worker(tmp_path, CHECK).stderr
+    edit(config, 'min-version = "0.6.2"\n', "")
     assert "fastgate.toml sets no min-version" in run_worker(tmp_path, CHECK).stderr
     config.unlink()
     assert "fastgate.toml missing" in run_worker(tmp_path, CHECK).stderr
