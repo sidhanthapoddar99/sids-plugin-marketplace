@@ -23,7 +23,7 @@ Every kind of log gets its own folder, `$LOGS_DIR/<kind>/`, and nothing is writt
 
 | Folder | What writes it | What it holds | Kept |
 |---|---|---|---|
-| `dev/` | `ctl dev` and the Rust watcher | Each host app's output, `dev-<app>.log`, and each managed process's log, `<name>.log` | Until removed by hand; `ctl clean rust` removes the managed Rust logs |
+| `dev/` | `ctl dev` | Each host app's output, `dev-<app>.log`, and each managed process's log, `<name>.log` | Until removed by hand; `ctl clean rust` removes the managed Rust logs |
 | `run/` | `ctl dev`, `ctl up --background`, deploys | Process records, `<name>.process/`, with the PID and its start identity, and the locks beside them. Not logs, but the run's own bookkeeping | While the process lives; `ctl stop` handles a stale one |
 | `deploy/` | Every deploy (`ctl up` with a deploy `TAG`) | One transcript per deploy, `<UTC YYYYmmdd-HHMMSS>-<tag>.log`, ending in `result: ok` or `result: failed (exit N)` (`08_ctl.md` § Deploy transcripts) | Every one; delete old ones by hand |
 | `containers/` | `ctl up`, `ctl down`, `ctl clean` | Each container's own log, copied before compose recreates or removes the container: `<UTC YYYYmmdd-HHMMSS>/<service>.log.gz` (§ The container log archive) | `CONTAINER_LOGS_KEEP_DAYS`, 60 days by default |

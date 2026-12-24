@@ -11,7 +11,7 @@ python3 -m pytest plugins/project-setup/skills/project-setup/tests/ctl -q
 bun test plugins/project-setup/skills/project-setup/tests/ctl/*.test.ts
 ```
 
-Run the suite on Linux or WSL with Bash, util-linux (`setsid`, `flock`, `taskset`), GNU coreutils, `curl` and `jq`. The Bun suite also needs a `watchexec` that runs from any folder: the marketplace root's `.mise.toml` pins it, so run `mise install` once there and start `bun` through mise, or put the real binary on `PATH`. A mise shim with no version chosen for the test's temp folder does not run, and the rust-watch test then fails by name. No Docker daemon or application dependencies are needed. Tests exercise real shell workers and isolated child processes; temporary directories contain all test storage.
+Run the suite on Linux or WSL with Bash, util-linux (`setsid`, `flock`, `taskset`), GNU coreutils, `curl` and `jq`. No Docker daemon or application dependencies are needed. Tests exercise real shell workers and isolated child processes; temporary directories contain all test storage.
 
 - Environment, credentials and storage tests execute the real template helpers.
 - Development tests launch isolated processes and HTTP probes to check readiness, interruption and owned-group cleanup.
@@ -19,11 +19,12 @@ Run the suite on Linux or WSL with Bash, util-linux (`setsid`, `flock`, `taskset
 - Setup uses executable doubles for fresh mise installation and activation; the Cargo workspace test also invokes real Cargo offline when available.
 - Production startup, administration and restore tests use recording Docker/database shims. They verify ordering, selection and failure propagation without deploying or restoring a live database.
 - Compose rendering tests use the real Docker Compose CLI when available and skip explicitly when it is absent. Cargo availability skips are also reported. These tests validate configuration without starting containers.
-- Optional WASM behavior is guidance in `references/06_backend.md`; no WASM watcher or target is installed or exercised by the base suite.
+- Optional WASM behavior is guidance in `references/06_backend.md`; no WASM target is installed or exercised by the base suite.
 - Stop tests use real isolated process groups and a recording Docker shim to check ownership, descendants, graceful cleanup, ordering, repeated calls and failures. They do not stop live project containers.
 - `ctl setup env` tests run the real setup worker with recording doubles for mise, the package managers and lefthook, and prove that it installs nothing, that `ctl setup` runs the same env step first, and that help lists it. Storage tests resolve the shipped `BASE_DIR` block, an absolute root and shell overrides; a Compose test renders the same mount through `ctl` and through plain `docker compose`.
 - Env merge tests (`test_env_merge.py`) run the real setup worker on fixture env files. They check that a key the template gains lands in its section, that values survive byte for byte, that a local comment stays with its key, that a key only `.env` has goes to the last section and is named, that a duplicate key stops setup, that a failed write leaves `.env` whole beside `.env.bak`, and that a second run changes nothing. A pseudo-terminal answers the removal question with yes, no and Enter; a run with no terminal and a run with `--remove-unlisted` never ask. No output may show a planted value.
 - Data-core tests (`test_dev_data_core.py`) run the real `ctl` with a stateful recording Docker shim and a pseudo-terminal. They check that a running core is reused and never restarted, the start prompt and its no-terminal forms, migrations on every `ctl dev`, and that `ctl dev stop` keeps the core while `--all` stops it.
+- Build tests (`test_dev_build.py`) run the real `ctl dev` on a fixture app whose build writes the file it serves. They prove that edits build nothing, that `--build` builds once and restarts, that a failed build leaves the running app alone, each refusal, and that the template names no compiling watcher.
 - Development sign-in tests check the `AUTH_ENABLED` key, the Compose literal, the reserved-user migrations and the reserved id in both example backends, and run the examples' auth-rule suites in scratch folders: Python with the suite's own interpreter, Rust with real Cargo offline when available (skipped explicitly otherwise).
 - Help tests (`test_help_wrap.py`) run the real `ctl` in a pseudo-terminal of a set width, with colors on. They check that no help line passes the width, that folding keeps every word, that a row continues under its text, and that a pipe or a terminal under 40 columns gets the text as written. They also check each folding rule on short texts, a moved block of lines included.
 - Image tag tests (`test_image_tag.py`) run the real shell library in a scratch git repository with an isolated git configuration and a recording docker that stores the `TAG` compose would read. They prove each form of `TAG`: `dev` and a pinned tag used as written, `auto` resolved to the commit, `none` resolved to `latest`, a shell value beating `.env`, an invalid tag and `auto` outside git stopping every verb, a nested `ctl` resolving `auto` at its own commit, and an unset `TAG` left alone. They also prove that a build with `auto` from a checkout with uncommitted changes reaches no docker command, while `--no-build` still starts.
@@ -34,13 +35,13 @@ Run the suite on Linux or WSL with Bash, util-linux (`setsid`, `flock`, `taskset
 - Release tests (`test_release.py`) run the real `scripts/release/` helpers in a scratch git repository. They prove that `plan.sh` answers new, published or superseded for the tag prefix and version it is given, builds a tagged version from its tag, and refuses a version that is not `x.y.z`; that `notes.sh` prints exactly one version's changelog section; that `published.sh` calls 200 published and 404 new and stops on any other answer or none, against a local HTTP registry, with the token sent where one is given; and that `github-release.sh` creates the tag and release once, with the changelog section or GitHub's notes, `--not-latest` and the files, leaves an existing release alone, and refuses a missing file or a bare shell. A few tests ask the live npm, crates.io, PyPI, ghcr.io and Docker Hub registries read-only and skip by name with no network. They also run the `releases` rule of `ctl check` on a filled, an unfilled, an older, a misplaced and an unpinned workflow. The workflow files, the version each one reads, `add.sh` and the curl installer are tested in the `project-release` skill's `tests/`, which also needs PyYAML, and Cargo for the Rust parts.
 - `test_template_copy.py` checks `scripts/template.sh copy` and `verify`, the `template core` rule of `ctl check`, and the install hints of `require_tools`. After any change to a file in `template/scripts/common/`, run `bash tests/ctl/template_core_manifest.sh --write` from the skill folder, because the suite fails while the shipped manifest disagrees with the helpers.
 
-The controller, Rust watcher and development preflight tests use Bun (and Watchexec for watching):
+The controller and development preflight tests use Bun:
 
 ```sh
 bun test plugins/project-setup/skills/project-setup/tests/ctl/*.test.ts
 ```
 
-They use temporary projects and real kernel locks, processes and file watching.
+They use temporary projects and real kernel locks and processes.
 Preflight tests use package-manager doubles to verify configuration failures,
 locked synchronization and failure-before-launch without installing application dependencies.
 

@@ -152,10 +152,6 @@ A deploy is a `ctl up` whose `TAG` is set and is not a local tag: `TAG=auto`, a 
 
 `scripts/common/_tools.sh` installs declared mise toolchains during setup, then activates them in the same invocation. It evaluates only the shell environment emitted by mise, never the contents of `.env`. Activation preserves application environment overrides while selecting tool paths. `require_tools` activates without installing and verifies that each requested executable runs. A selected app asks only for its own runtime; missing required tools are errors, not successful skips.
 
-The Rust example declares Bun, Cargo and Watchexec in `.mise.toml` because its
-TypeScript coordinator uses those tools. Resolve the watcher version during setup.
-Remove the watcher declaration when removing the Rust example.
-
 ## Development readiness and ownership
 
 Every normal `ctl dev` launch runs `scripts/config/_validate-env.sh` before installing
@@ -200,10 +196,24 @@ The start runs `ctl up preset dev --nqa -y --no-build`, which builds no engine i
 
 Ctrl-C, `ctl dev stop` and a failed launch stop only host processes, and the data core keeps running. `ctl dev db stop`, `ctl dev stop --all` and `ctl stop` stop it. § `ctl stop` below shows how the three divide the work. A change to an engine in `docker/`, or to an engine port in `.env`, takes effect at the next core start: run `ctl dev db stop`, then `ctl dev`.
 
-### Controllers and Rust development
+### Compiled apps: one build, never on an edit
 
-`scripts/dev/_controllers.sh` maps selected apps to managed controllers. The shipped
-Rust example selects one engine watcher. Return no names for apps that need none.
+An edit never starts a compile. `ctl dev` builds a compiled app once, before it starts, and `ctl dev --build` builds it again when the edits are done:
+
+| Command | What it does |
+|---|---|
+| `ctl dev [app…]` | Builds each compiled app that is not running yet, then starts it. An app that is already up is reused and not built. |
+| `ctl dev --build [app…]` | Builds the named apps, or every compiled app, then restarts them in the background. |
+
+Do not add a watcher that compiles, such as watchexec, cargo-watch or bacon. An AI makes dozens of small edits before a change can be used, so the builds in between compile half-finished work. Each one writes whole binaries again: in a test on a 7,000-line program, 50 edits with 50 builds wrote 4.8 GB, and the same edits with one build wrote 0.1 GB. That wears a solid-state drive, and a virtual disk such as WSL's VHDX can grow and does not shrink by itself. Apps that reload without compiling to disk, such as Vite and `uvicorn --reload`, keep their reload.
+
+`app_build_cmd` in `scripts/dev/_apps.sh` names an app's build and prints nothing for an app that has none. For WASM, put the package's development build first and join the two with `&&`.
+
+The build runs before anything starts or stops, so a failed build leaves the running app as it is. The restart then stops the old process and starts the new one, and in-memory state is lost. A stateful document host needs its own safe activation, as `06_backend.md` § Building and activation describes. `--build` refuses an app that a foreground `ctl dev` runs, because that session ends when its app is replaced: press Ctrl-C there and run `ctl dev` again. It also refuses a port that a process `ctl` did not start holds.
+
+### Controllers
+
+`scripts/dev/_controllers.sh` maps selected apps to helper processes they need beside them. The shipped apps need none, so it returns no names.
 `scripts/common/_controller.sh` checks process ownership and readiness.
 `scripts/common/_controller-lock.sh` supplies the lifetime kernel lock. Reuse these
 helpers so a second launch cannot start a competing controller. Reused controllers
@@ -213,23 +223,6 @@ under the lock. Owned controllers participate in `ctl stop` and startup cleanup.
 probe must fail once the controller is gone, such as a request to its port, never a file it
 leaves behind: a start reads a passing probe as ready, so a stale marker returns before the new
 controller runs.
-
-`scripts/dev/rust-watch.ts` is the runnable Rust watcher example. Adapt
-`scripts/dev/rust-watch.config.ts` to declare source paths and command argument
-arrays. Watchexec detects edits and debounces them. Bun runs the declared commands
-in order; a failing command prevents later commands from running. The native
-example uses Cargo's development build through `cargo run`. CTL starts this watcher
-once through the controller hooks and reuses its ready listener at the app step.
-Do not start another Cargo watcher for the same engine.
-
-For WASM, add the package's development build command before the native run command.
-Include that package's source and manifest paths. The development profile still
-requires compilation; watching automates compilation rather than interpreting Rust.
-The simple example restarts the development cycle on edits and does not preserve
-in-memory application state. A stateful document host needs project-specific safe
-activation and rollback, as described in `06_backend.md` under Watching and activation.
-Keep that coordinator in TypeScript. Keep ownership and locking in the shared shell
-helpers. Production builds explicitly select release profiles and do not run this watcher.
 
 ## `ctl stop` — project-wide shutdown
 
@@ -243,11 +236,11 @@ Worker: `template/scripts/dev/stop.sh`. Shared stop helper: `template/scripts/de
 
 `ctl dev db stop` refuses rather than stopping the writers itself, because the user asked to stop the database, not the apps. It counts a host process record it cannot verify as running. Its `--dry-run` refuses the same way, so the preview matches the real run.
 
-Bare `ctl stop` stops foreground and detached managed groups from the configured `LOGS_DIR/run`, including watchers and frozen-build servers. It never selects host processes by port. `--dry-run` lists targets without signals, record cleanup or container changes; Docker queries still run.
+Bare `ctl stop` stops foreground and detached managed groups from the configured `LOGS_DIR/run`, including frozen-build servers. It never selects host processes by port. `--dry-run` lists targets without signals, record cleanup or container changes; Docker queries still run.
 
 Each new record stores the project root, PID and start identity. A live legacy record with a start identity needs a working directory inside this project to establish ownership. Live PID-only records and foreign records fail closed, because they cannot safely identify this project's process. Stale records are cleaned; reused PIDs are not signalled. Keep `LOGS_DIR` project-specific. Processes deliberately detached from the managed group need their own supervisor cleanup.
 
-Shutdown sends TERM and allows up to 20 seconds per group for watcher cleanup before verified KILL. `PROCESS_STOP_TIMEOUT` in `.env` sets a positive integer grace in seconds; raise it when a service run on the host needs longer to drain. Remaining live groups or signal failures retain their records and return nonzero. A host failure leaves containers running, so databases cannot disappear underneath an unresolved writer.
+Shutdown sends TERM and allows up to 20 seconds per group for cleanup before verified KILL. `PROCESS_STOP_TIMEOUT` in `.env` sets a positive integer grace in seconds; raise it when a service run on the host needs longer to drain. Remaining live groups or signal failures retain their records and return nonzero. A host failure leaves containers running, so databases cannot disappear underneath an unresolved writer.
 
 Docker targets must match both the resolved Compose project name and the exact project working-directory label. This includes orphaned services from other stack configurations of the same project. Non-data containers stop before the `DATA_SVCS` engines. Update that existing data-service list when adapting the stack, because it defines shutdown order. Failed writer shutdown leaves engines running. Each container gets its own grace: `docker stop` runs without `--time`, so it waits the `stop_grace_period` the service sets in compose (10 seconds when it sets none) before it kills, and a backend drains its requests and an engine shuts down clean. Docker checks and stop calls are bounded; missing or unreachable Docker returns nonzero after host cleanup. Repeating a successful stop is safe. Do not launch new project workloads concurrently with shutdown; this command is not a project-wide launch lock.
 

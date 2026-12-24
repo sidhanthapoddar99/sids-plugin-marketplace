@@ -35,6 +35,8 @@ def test_dev_clean_scopes_debug_builds_and_rust_logs(tmp_path: Path) -> None:
     release.parent.mkdir(parents=True)
     release.write_text("keep")
     (root / "apps/engine/Cargo.lock").write_text("keep")
+    # A project may declare a helper process for its Rust app; its log is cleaned too.
+    (root / "scripts/dev/_controllers.sh").write_text("controller_names() { echo engine; }\n")
     (root / "data").mkdir()
     (root / "data/user-file").write_text("keep")
     (logs / "dev").mkdir(parents=True)

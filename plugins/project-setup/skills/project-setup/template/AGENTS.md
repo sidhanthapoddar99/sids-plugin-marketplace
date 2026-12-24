@@ -88,6 +88,8 @@ Additions to the stack list, with the reason: none.
 
 Green means `fastgate gate` ended with exit 0 over the whole change: `--delta <base>` once any of it is committed. Exit 3 is not green: a check could not run, and the output names what it lacks. `fastgate.toml` and `.fastgate/` hold fastgate's config, whose shape the `fastgate` skill owns. A new app joins that config in the same change, because fastgate selects nothing for a path the config does not cover. `fastgate --help` lists its commands.
 
+No edit starts a Rust build. Finish every edit of a change first, then run `ctl dev --build` once, because each build in between rewrites whole binaries on disk and nobody can use a half-finished change. Never add a watcher that compiles, such as watchexec, cargo-watch or bacon.
+
 The RUST section of `.env` sets the debug info of the builds `ctl dev` starts. Keep it empty, so a cargo you run yourself builds the same way. Run a heavy command outside `ctl` and fastgate as `fastgate queue exec -- <command>`, so it waits for a share of the machine. Leave `CARGO_INCREMENTAL` on, because a test build after a small edit then takes seconds instead of a minute. Never export one `CARGO_TARGET_DIR` for every checkout, because the checkouts then wait on one build lock and rebuild each other's crates.
 
 A check beyond the four joins on the user's yes, as a target the `fastgate` skill's templates hold. A project verb is a `scripts/<group>/<name>.sh` worker plus a `run` line and a help row in `ctl`, so `ctl --help` shows it.

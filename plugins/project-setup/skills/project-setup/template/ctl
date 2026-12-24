@@ -45,6 +45,7 @@ ctl_help() {
   printf '%s%s%s — control plane. One entrypoint for dev + containers.\n\n' "$C_B$C_CYN" "ctl" "$C_RESET"
   printf '%sDevelopment%s (host loop)\n' "$C_B" "$C_RESET"
   row "dev [app…] [--detach] [--all]"   "reuse or start the data core, migrate, then host apps with reload"
+  row "dev --build [app…]"              "after the edits: build the compiled apps once, then restart them"
   row "dev db [--detach] | dev db stop" "the data core alone: start it detached and migrate · stop it"
   row "dev stop [--all]"                "stop the dev apps and keep the data core · --all: stop everything"
   row "ps [--list | kill [port…]]"      "browse everything running — attach · kill · port map"

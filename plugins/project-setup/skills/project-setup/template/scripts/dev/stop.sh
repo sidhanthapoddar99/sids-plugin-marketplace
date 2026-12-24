@@ -7,7 +7,7 @@ source "$CTL_ROOT/scripts/dev/_stop.sh"
 
 usage() { print_help stop "Stop this project's managed host processes, then containers; keep data." \
   'stop [--dry-run] [-h]' \
-  $'Options\n  --dry-run    list owned targets without stopping or cleaning records\n  -h, --help   show this help\n\nStops recorded dev groups, watchers and frozen servers before Docker services,\nthen app containers before the data core. Unrecorded port listeners are never killed.\nContainers and volumes are retained. Failures return nonzero; unresolved writers\nprevent database shutdown. To stop only the dev apps and keep the data core: ctl dev stop.'; }
+  $'Options\n  --dry-run    list owned targets without stopping or cleaning records\n  -h, --help   show this help\n\nStops recorded dev groups and frozen servers before Docker services,\nthen app containers before the data core. Unrecorded port listeners are never killed.\nContainers and volumes are retained. Failures return nonzero; unresolved writers\nprevent database shutdown. To stop only the dev apps and keep the data core: ctl dev stop.'; }
 
 dry=0
 for argument in "$@"; do
