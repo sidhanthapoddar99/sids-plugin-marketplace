@@ -29,6 +29,26 @@ import os; open(listener, "w").write(str(os.getpid()))
 server.serve_forever()
 '''
 
+# A stand-in cargo for the template's own _apps.sh. A build fails on a source that says "broken", and
+# otherwise writes a program that serves the source. Like the real one, `run` compiles first. The file
+# next-edit is an edit that lands the moment a build has finished.
+CARGO = """#!/usr/bin/env bash
+set -eu
+verb=$1; shift
+echo "$verb" >> "$CTL_ROOT/cargo-calls"
+target=${CARGO_TARGET_DIR:-apps/example-engine-rust/target}
+while (( $# )); do case "$1" in --target-dir) target=$2; shift 2 ;; *) shift ;; esac; done
+cd "$CTL_ROOT"
+if grep -q broken source; then echo "error: could not compile" >&2; exit 101; fi
+mkdir -p "$target/debug"
+cp source "$target/debug/text"
+printf '#!/bin/sh\\nexec "%s" "%s" "%s" "%s" "%s"\\n' "$FIXTURE_PYTHON" "$CTL_ROOT/server.py" "$ENGINE_PORT" \\
+  "$(realpath "$target")/debug/text" "$CTL_ROOT/listener" > "$target/debug/api.new"
+chmod +x "$target/debug/api.new"; mv "$target/debug/api.new" "$target/debug/api"
+if [[ -f next-edit ]]; then mv next-edit source; fi
+if [[ $verb == run ]]; then exec "$target/debug/api"; fi
+"""
+
 
 class Project:
     def __init__(self, root: Path) -> None:
@@ -132,7 +152,7 @@ def test_build_starts_an_app_that_is_down(project: Project) -> None:
 def test_build_refuses_an_app_without_a_build_step(project: Project) -> None:
     result = project.dev("--build", "page")
     assert result.returncode != 0
-    assert "has no build step" in result.stderr
+    assert "has no build step: it reloads by itself, or its start command builds it" in result.stderr
     assert project.builds() == 0
 
 
@@ -176,6 +196,31 @@ def test_dry_run_prints_the_build_and_runs_none(project: Project) -> None:
     assert result.returncode == 0, result.stderr
     assert "echo build" in result.stdout
     assert project.builds() == 0
+
+
+@pytest.mark.parametrize("target", [None, "target folder"])
+def test_an_edit_after_the_build_cannot_stop_the_restart(project: Project, tmp_path: Path, target: str | None) -> None:
+    """The template's own engine starts the program the build wrote, so the restart compiles nothing."""
+    shutil.copy(TEMPLATE / "scripts/dev/_apps.sh", project.root / "scripts/dev/_apps.sh")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "cargo").write_text(CARGO)
+    (tools / "cargo").chmod(0o755)
+    project.env |= {"PATH": f"{tools}:{os.environ['PATH']}", "FIXTURE_PYTHON": sys.executable,
+                    "ENGINE_HOST": "127.0.0.1", "ENGINE_PORT": str(project.port)}
+    if target:
+        project.env["CARGO_TARGET_DIR"] = str(tmp_path / target)
+    started = project.dev("engine", "--detach")
+    assert started.returncode == 0, started.stderr
+    assert project.served() == "one"
+
+    (project.root / "source").write_text("two")
+    (project.root / "next-edit").write_text("broken")
+    rebuilt = project.dev("--build", "engine")
+    assert rebuilt.returncode == 0, rebuilt.stderr
+    assert (project.root / "source").read_text() == "broken"
+    assert project.served() == "two"
+    assert (project.root / "cargo-calls").read_text().split() == ["build", "build"]
 
 
 def test_the_template_ships_no_compiling_watcher() -> None:

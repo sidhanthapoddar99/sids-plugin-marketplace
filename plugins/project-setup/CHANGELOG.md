@@ -1,6 +1,24 @@
 # Changelog
 
+## 0.37.1
+
+**A restart under `ctl dev --build` no longer compiles.** The Rust example now starts the program its build wrote. Before, it started with `cargo run`, which compiled again after the old app was stopped. An edit made in between went in unasked, and one that did not compile left the app down.
+
+**`ctl check` fails on a merge conflict marker.** A new rule names each line that starts with `<<<<<<< ` or `>>>>>>> ` in any text file git sees. Before, a half-resolved merge in `AGENTS.md` passed.
+
+- `ctl dev --build` on an app without a build step no longer says that the app reloads its own source. Some apps build in their start command instead.
+
+### Moving a repo made from 0.37.0 or older
+
+A repo still on 0.36.5 or older does the steps of 0.37.0 as well.
+
+1. Only for a Rust app under `ctl dev`: in `scripts/dev/_apps.sh`, let `app_cmd` start the binary, `<target folder>/debug/<binary name>`, in place of `cargo run`. Keep the program's arguments and variables. Give `app_build_cmd` the same binary with `--bin` and the same folder with `--target-dir`, as the template's `engine_target` does, and the same `--features`. If the app reads a `CARGO_*` variable at run time, set it in `app_cmd`.
+2. In `scripts/dev/dev.sh`, take the new text of the "has no build step" refusal.
+3. Take `scripts/config/check.sh` from the template, or copy its `conflict markers` step and help row. Then run `./ctl check`. Record a file that holds a marker on purpose as `conflict-marker <path>` under the exceptions in `AGENTS.md`.
+
 ## 0.37.0
+
+**Corrected above, in 0.37.1:** `app_cmd` starts the built program, not `cargo run`.
 
 **An edit no longer starts a Rust build.** `ctl dev` builds a Rust app once, before it starts. After the edits, `ctl dev --build` builds once more and restarts it. Before, a watcher ran a build after every edit. An AI makes dozens of edits before a change can be used, so those builds compiled half-finished work and wore the disk: in a test, 50 edits with 50 builds wrote 4.8 GB, and with one build 0.1 GB.
 
@@ -15,7 +33,7 @@ Only a repo with a Rust app under `ctl dev` needs this.
 
 1. Run `ctl dev stop` first, so no old watcher keeps running.
 2. Delete `scripts/dev/rust-watch.ts` and `scripts/dev/rust-watch.config.ts`, and remove `watchexec` from `.mise.toml`.
-3. In `scripts/dev/_apps.sh`, let `app_cmd` run the program with `cargo run`, add `app_build_cmd`, and drop `bun` and `watchexec` from that app's `app_tools`. Carry over any build command from `rust-watch.config.ts`.
+3. In `scripts/dev/_apps.sh`, let `app_cmd` start the built program (0.37.1, step 1), add `app_build_cmd`, and drop `bun` and `watchexec` from that app's `app_tools`. Carry over any build command from `rust-watch.config.ts`.
 4. In `scripts/dev/_controllers.sh`, remove the Rust app's entry.
 5. Take `scripts/dev/dev.sh` and the `dev --build` help row in `ctl` from the template. A repo that keeps its own `dev.sh` copies the `--build` parts.
 6. Copy the paragraph on Rust builds into `AGENTS.md`.

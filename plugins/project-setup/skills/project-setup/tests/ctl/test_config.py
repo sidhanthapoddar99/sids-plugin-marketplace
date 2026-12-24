@@ -221,6 +221,60 @@ def test_check_names_a_file_it_cannot_read_and_still_reads_the_others(tmp_path: 
     assert "▸ compose files" in result.stdout, "the later rules run too"
 
 
+MARKED = "one\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\n"
+
+
+def test_check_names_each_conflict_marker(tmp_path: Path) -> None:
+    """No commit exists here, and one file is staged while the other is untracked."""
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/a page: one.md").write_text(MARKED)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "docs"], check=True)
+    (tmp_path / "settings.yaml").write_text(MARKED)
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 1
+    for hit in ("docs/a page: one.md:2", "docs/a page: one.md:6", "settings.yaml:2", "settings.yaml:6"):
+        assert f"{hit} holds a merge conflict marker" in result.stderr
+    assert result.stderr.count("holds a merge conflict marker") == 4
+    assert "▸ compose files" in result.stdout, "the later rules run too"
+
+
+def test_check_names_a_marker_during_a_real_merge_conflict(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=fixture", "-c", "user.email=fixture@invalid"]
+    (tmp_path / "note.md").write_text("base\n")
+    subprocess.run([*git, "checkout", "-qb", "main"], check=True)
+    git_commit(tmp_path, "base")
+    subprocess.run([*git, "checkout", "-qb", "other"], check=True)
+    (tmp_path / "note.md").write_text("theirs\n")
+    git_commit(tmp_path, "theirs")
+    subprocess.run([*git, "checkout", "-q", "main"], check=True)
+    (tmp_path / "note.md").write_text("mine\n")
+    git_commit(tmp_path, "mine")
+    assert subprocess.run([*git, "merge", "-q", "other"], capture_output=True, check=False).returncode != 0
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 1
+    assert "note.md:1 holds a merge conflict marker" in result.stderr
+    assert result.stderr.count("holds a merge conflict marker") == 2
+
+
+def test_check_leaves_what_only_looks_like_a_conflict(tmp_path: Path) -> None:
+    scaffold_check(tmp_path, "API_PORT=8000\n")
+    (tmp_path / "heading.md").write_text("Heading\n=======\n\n    <<<<<<< HEAD\n<<<<<<<<<<\n>>> 1 + 1\n")
+    (tmp_path / "picture.bin").write_bytes(b"\0\n<<<<<<< HEAD\n")
+    (tmp_path / ".gitignore").write_text("ignored.md\n")
+    (tmp_path / "ignored.md").write_text(MARKED)
+    (tmp_path / "recorded.md").write_text(MARKED)
+    with (tmp_path / "AGENTS.md").open("a") as brief:
+        brief.write("## Exceptions to the standard layout\n\n- conflict-marker recorded.md: it shows one.\n")
+    # A person's own git settings must not change what the rule reads.
+    for key, value in {"grep.column": "true", "color.grep": "always", "grep.patternType": "fixed"}.items():
+        subprocess.run(["git", "-C", str(tmp_path), "config", key, value], check=True)
+    result = run_worker(tmp_path, CHECK)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "no file holds a merge conflict marker" in result.stdout
+
+
 def git_commit(root: Path, message: str) -> None:
     identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@invalid"]
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
