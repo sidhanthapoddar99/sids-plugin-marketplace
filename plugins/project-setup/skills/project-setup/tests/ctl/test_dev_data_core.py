@@ -180,6 +180,7 @@ class Project:
             "app_names() { echo app0; }\n"
             "rust_app_names() { :; }\n"
             "app_tools() { :; }\n"
+            "app_build_cmd() { :; }\n"
             "app_port() { echo \"$APP_PORT\"; }\n"
             "app_cmd() { printf '%q %q %q %q' \"$FIXTURE_PYTHON\" \"$CTL_ROOT/server.py\" \"$APP_PORT\" \"$CTL_ROOT/app.pid\"; }\n"
             "app_ready_cmd() { printf '%q -c %q' \"$FIXTURE_PYTHON\" "

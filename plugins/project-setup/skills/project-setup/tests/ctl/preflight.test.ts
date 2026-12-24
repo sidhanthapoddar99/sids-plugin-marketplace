@@ -33,6 +33,7 @@ beforeEach(() => {
   put('scripts/dev/_apps.sh', `app_names() { echo api; }
 frontends() { :; }
 app_tools() { :; }
+app_build_cmd() { :; }
 app_port() { echo 8000; }
 app_cmd() { echo true; }
 `);

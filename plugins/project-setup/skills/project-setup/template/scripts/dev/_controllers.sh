@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 
-# The Rust example has one watcher; remove this declaration when removing the app.
-controller_names() {
-  local app
-  for app in "$@"; do
-    if [[ $app == engine ]]; then printf '%s\n' engine; fi
-  done
-}
+# Helper processes an app needs beside it, one name per line. The shipped apps need none. A helper must
+# never compile on an edit: a build belongs to app_build_cmd in _apps.sh.
+controller_names() { :; }
 controller_command() { app_cmd "$1"; }
 controller_probe() { app_ready_cmd "$1"; }
 controller_timeout() { app_ready_timeout "$1"; }

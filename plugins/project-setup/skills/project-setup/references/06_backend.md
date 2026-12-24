@@ -47,7 +47,7 @@ Providers of one kind (LLMs, payment gateways, storage backends) follow the adap
 
 ## Serving
 
-Dev uses one reload workflow per service. Python can use `uvicorn --reload`; the Rust workflow is defined in `08_ctl.md` under Controllers and Rust development. Production does not run development watchers.
+Python can use `uvicorn --reload` in dev. A Rust service is built once, and again only on `ctl dev --build`, never on an edit: `08_ctl.md` § Compiled apps owns the rule and its reason. Production does not run development reloaders.
 
 | Language | Production model |
 |---|---|
@@ -181,7 +181,7 @@ The Rust example's `Cargo.toml` keeps line numbers for the workspace's own crate
 
 ## Rust and WASM — opt-in
 
-The release build of a Rust server or WASM module, its profile, `wasm-opt` and the image that builds it, is `16_rust-production.md`. Add this workflow only when a project actually compiles Rust to WebAssembly. The base template installs no WASM target, bindings generator or watcher. Record the target, selected toolchain, required packaging tools and versions, output directory and compatibility contract in that project's `AGENTS.md`, because a browser module and a WASI module need different targets and runtimes.
+The release build of a Rust server or WASM module, its profile, `wasm-opt` and the image that builds it, is `16_rust-production.md`. Add this workflow only when a project actually compiles Rust to WebAssembly. The base template installs no WASM target or bindings generator. Record the target, selected toolchain, required packaging tools and versions, output directory and compatibility contract in that project's `AGENTS.md`, because a browser module and a WASI module need different targets and runtimes.
 
 ### Setup and builds
 
@@ -189,12 +189,12 @@ Run tool checks from the crate's working directory after activating the project'
 
 Give the project's CTL worker distinct development and production paths. Development may use `cargo build --profile dev --target <target>`; production explicitly uses `cargo build --release --target <target>` or an approved release-derived profile. Select the toolchain identically in setup and build. Do not let an inherited development-mode flag select production output. Validate the chosen profile and output location before packaging, because successful compilation of a debug artifact is not a release build. Cargo's normal build default is the development profile. [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html).
 
-### Watching and activation
+### Building and activation
 
-- Watch only the crate's source, manifests, lockfile and declared build inputs. Exclude generated bindings, output directories, `target`, dependencies and virtual environments so a build cannot trigger itself.
-- Debounce bursts of edits and serialize builds. If an edit arrives during a build, schedule one further build after it finishes; never let two builds write the same candidate output.
+- Never build on an edit. The build is part of `app_build_cmd`, so it runs at the start of `ctl dev` and on `ctl dev --build` (`08_ctl.md` § Compiled apps).
+- Serialize builds. Never let two builds write the same candidate output.
 - Build into a candidate directory. Check the complete artifact set before replacing the last good output. A failed build reports failure while retaining the last good artifacts; it does not announce the new source as active.
 - Activate only compatible artifacts. Check the project's declared ABI or protocol version against its consumers. For an incompatible change, coordinate a restart or a project-specific transition; file replacement alone does not make existing browser sessions or server instances compatible.
-- Stop the watcher and its owned build process on interruption. Production consumes a completed release artifact and never starts the development watcher.
+- Stop an owned build process on interruption. Production consumes a completed release artifact and never starts a development build.
 
-If the project adds an executable watcher, test burst coalescing, edits during a build, build failure, interruption, retention of the last good artifact and rejection of a development profile on the production path. These tests belong to that opt-in workflow; they do not impose a WASM runtime or document-draining API on other projects.
+If the project adds its own build step, test a build failure, interruption, retention of the last good artifact and rejection of a development profile on the production path. These tests belong to that opt-in workflow; they do not impose a WASM runtime or document-draining API on other projects.

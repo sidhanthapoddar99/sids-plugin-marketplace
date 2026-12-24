@@ -15,7 +15,7 @@ app_port()  { case "$1" in
   *)         die "unknown app '$1' — one of: $(app_names | join_sp)" ;; esac; }
 app_cmd()   { case "$1" in
   api)       printf 'uv run --directory apps/example-api-python uvicorn app.main:app --reload --host %q --port %q' "${API_HOST:-localhost}" "$(app_port api)" ;;
-  engine)    printf 'bun run scripts/dev/rust-watch.ts' ;;
+  engine)    printf 'cargo run --manifest-path apps/example-engine-rust/Cargo.toml' ;;
   landing)   printf 'bun --cwd apps/example-multi-web-app/landing dev --port %q' "$(app_port landing)" ;;
   app)       printf 'bun --cwd apps/example-multi-web-app/app dev --port %q' "$(app_port app)" ;;
   single)    printf 'bun --cwd apps/example-single-web-app-vite dev --port %q' "$(app_port single)" ;;
@@ -23,9 +23,17 @@ app_cmd()   { case "$1" in
   dashboard) printf 'bun --cwd apps/example-dashboard-nextjs dev --port %q' "$(app_port dashboard)" ;;
   *)         die "unknown app '$1'" ;; esac; }
 
+# app_build_cmd APP — the build of an app that must compile before it runs; prints nothing for an app that
+# reloads its own source. `ctl dev` runs it once before a start, and `ctl dev --build` runs it after the
+# edits are done. Nothing watches the source, because a compile on every edit wears the disk and builds
+# half-finished work. For WASM, put the package's development build first, joined with &&.
+app_build_cmd() { case "$1" in
+  engine) printf 'cargo build --manifest-path apps/example-engine-rust/Cargo.toml' ;;
+esac; }
+
 app_tools() { case "$1" in
   api) printf '%s\n' uv ;;
-  engine) printf '%s\n' cargo bun watchexec ;;
+  engine) printf '%s\n' cargo ;;
   *) printf '%s\n' bun ;;
 esac; printf '%s\n' curl; }
 

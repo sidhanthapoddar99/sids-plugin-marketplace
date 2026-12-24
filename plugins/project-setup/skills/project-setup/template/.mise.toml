@@ -7,8 +7,7 @@ uv = "latest"                 # Python apps: environments, dependencies, runs
 # Rust apps. The lint needs both components, and a rustup with the minimal profile leaves them out. A
 # rust-toolchain.toml that names them does not help, because mise sets RUSTUP_TOOLCHAIN, which goes first.
 rust = { version = "stable", components = "clippy,rustfmt" }
-watchexec = "<version>"       # the Rust dev watcher (scripts/dev/rust-watch.ts)
-bun = "latest"                # TypeScript apps and the Rust dev watcher
+bun = "latest"                # TypeScript apps
 go = "<version>"              # the Go CLI
 golangci-lint = "<version>"   # the Go lint floor: gofmt, go vet, gocyclo through .golangci.yml
 jq = "<version>"              # ctl itself: stack start, controller locks, migrations, stop. Every repo keeps it

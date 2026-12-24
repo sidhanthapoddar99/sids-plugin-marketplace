@@ -48,7 +48,7 @@
         "Frontend dev processes may inherit the environment, but browser constants are explicitly selected and Compose services receive only declared runtime keys; the whole environment is never serialized into browser code or passed as a service env_file",
         "The transcript shows the skill's scripts/template.sh copy run before any other file in the repo was written, and no ctl or file under scripts/common/ was written by hand",
         "The transcript shows scripts/template.sh verify run on the repo with a green verdict, and the report gives a reason for each difference it lists",
-        "The delete table was applied: there is no apps/example-engine-rust/, apps/example-tui-go/, apps/example-multi-web-app/, apps/example-dashboard-nextjs/, apps/database/neo4j/ or scripts/dev/rust-watch.ts, and .mise.toml holds no rust, watchexec, go or golangci-lint line but still holds jq",
+        "The delete table was applied: there is no apps/example-engine-rust/, apps/example-tui-go/, apps/example-multi-web-app/, apps/example-dashboard-nextjs/, or apps/database/neo4j/, and .mise.toml holds no rust, go or golangci-lint line but still holds jq",
         "Every version the prompt supplies is written in place of its <version>. No other version was filled from memory, and each <version> that remains, jq's among them, is listed in the closing question with a default taken from a live source such as mise ls-remote or the package registry",
         "AGENTS.md Recorded choices, Skeletons and Stack tables are filled with this project's real names and the supplied versions, with no <angle-bracket> placeholders left",
         "The app folders are named api and web, not example-api-python or example-single-web-app-vite",

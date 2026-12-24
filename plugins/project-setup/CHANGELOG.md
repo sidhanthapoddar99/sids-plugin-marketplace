@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.37.0
+
+**An edit no longer starts a Rust build.** `ctl dev` builds a Rust app once, before it starts. After the edits, `ctl dev --build` builds once more and restarts it. Before, a watcher ran a build after every edit. An AI makes dozens of edits before a change can be used, so those builds compiled half-finished work and wore the disk: in a test, 50 edits with 50 builds wrote 4.8 GB, and with one build 0.1 GB.
+
+- **`ctl dev --build [app…]`** builds before it stops anything, so a failed build leaves the running app as it is. It refuses an app that a foreground `ctl dev` runs, and a port that a process `ctl` did not start holds.
+- `scripts/dev/rust-watch.ts`, `scripts/dev/rust-watch.config.ts` and the `watchexec` tool are gone. The Rust example no longer needs Bun.
+- `uvicorn --reload` and the frontends' hot reload stay, because they compile nothing to disk.
+- `AGENTS.md` tells agents to finish the edits and then build once.
+
+### Moving a repo made from 0.36.5 or older
+
+Only a repo with a Rust app under `ctl dev` needs this.
+
+1. Run `ctl dev stop` first, so no old watcher keeps running.
+2. Delete `scripts/dev/rust-watch.ts` and `scripts/dev/rust-watch.config.ts`, and remove `watchexec` from `.mise.toml`.
+3. In `scripts/dev/_apps.sh`, let `app_cmd` run the program with `cargo run`, add `app_build_cmd`, and drop `bun` and `watchexec` from that app's `app_tools`. Carry over any build command from `rust-watch.config.ts`.
+4. In `scripts/dev/_controllers.sh`, remove the Rust app's entry.
+5. Take `scripts/dev/dev.sh` and the `dev --build` help row in `ctl` from the template. A repo that keeps its own `dev.sh` copies the `--build` parts.
+6. Copy the paragraph on Rust builds into `AGENTS.md`.
+
 ## 0.36.5
 
 **`ctl check` asks for `min-version` 0.7.0 or newer** in `fastgate.toml`. Before, it took 0.5.0, so a new project could start on an old fastgate.

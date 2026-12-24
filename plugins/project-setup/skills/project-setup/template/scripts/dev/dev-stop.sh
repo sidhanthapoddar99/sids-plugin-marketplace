@@ -9,7 +9,7 @@ source "$CTL_ROOT/scripts/dev/_data-core.sh"
 
 usage() { print_help "dev stop" "Stop the ctl dev apps; optionally the data core too." \
   'dev stop [--all] [--nqa] [--dry-run] [-h]' \
-"Stops the host processes ctl started for this checkout: dev apps, watchers and frozen builds.
+"Stops the host processes ctl started for this checkout: dev apps and frozen builds.
 In a terminal it then asks whether to stop the data core as well (ctl dev db stop). Enter keeps
 the database running.
 

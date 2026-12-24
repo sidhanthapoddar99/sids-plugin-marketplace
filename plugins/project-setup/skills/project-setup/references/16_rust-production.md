@@ -1,6 +1,6 @@
 # Rust production builds — fast binaries, small WASM, and a server that builds them without filling its disk
 
-This page owns the release build of Rust and WebAssembly code and the image build that runs it. Debug info in development builds is `06_backend.md` § Rust debug info; test builds are the `fastgate` skill's; the watcher is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
+This page owns the release build of Rust and WebAssembly code and the image build that runs it. Debug info in development builds is `06_backend.md` § Rust debug info; test builds are the `fastgate` skill's; the development build is `06_backend.md` § Rust and WASM. Read this page when a project ships its first Rust image, and again when build time or disk use grows.
 
 The numbers below were measured on one production workspace: two Rust servers and four Rust document engines that ship as both server modules and browser WASM, built on a 16-core server.
 

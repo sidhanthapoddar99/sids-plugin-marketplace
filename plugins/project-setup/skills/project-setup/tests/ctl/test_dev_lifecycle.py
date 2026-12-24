@@ -101,6 +101,7 @@ docker() { return 1; }
             "app_names() { printf '%s\\n' " + " ".join(f"app{index}" for index in range(len(modes))) + "; }\n"
             "frontends() { :; }\n"
             "app_tools() { echo fake-runtime; }\n"
+            "app_build_cmd() { :; }\n"
             "app_port() { case $1 in " + " ".join(f"app{index}) echo {port} ;;" for index, port in enumerate(ports)) + " esac; }\n"
             "app_cmd() { case $1 in " + " ".join(commands) + " esac; }\n"
             "app_ready_cmd() { case $1 in " + " ".join(probes) + " esac; }\n"

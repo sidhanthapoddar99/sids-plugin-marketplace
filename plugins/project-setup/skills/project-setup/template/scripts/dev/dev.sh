@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # dev/dev.sh — `ctl dev [app…]`. The host dev loop: the data core in docker, the apps on the host
-# with reload. The data core is the reserved dev preset: engines from base, bound to loopback. It
-# runs detached and outlives the apps, so this worker reuses a running core and never restarts it.
+# with reload. A compiled app is built once at its start and never on an edit. The data core is the
+# reserved dev preset: engines from base, bound to loopback. It runs detached and outlives the apps,
+# so this worker reuses a running core and never restarts it.
 # Migrations run on every launch. Frontend dev servers own their HTTP/WebSocket proxies;
 # production routing lives in Nginx.
 #
@@ -10,6 +11,7 @@
 #                           No TTY or --nqa: every app.
 #   ctl dev api app         only these apps, no prompt
 #   ctl dev --detach        background them: logs → LOGS_DIR/dev/dev-<app>.log, records → LOGS_DIR/run/
+#   ctl dev --build         after the edits: build the compiled apps once, then restart them detached
 #   ctl dev --all           start the data core without asking, if it is down
 #   ctl dev --dry-run       print the data-core step + the host commands, run nothing
 #   ctl dev db [stop]       the data core alone (dev/db.sh)
@@ -24,6 +26,7 @@ source "$CTL_ROOT/scripts/dev/_data-core.sh"
 
 usage() { print_help "dev" "Data core in docker, apps on the host with reload." \
   'dev [app…] [-d|--detach] [--all] [--no-core] [--nqa] [--dry-run] [-h]
+  ctl dev --build [app…]                     build the compiled apps once, then restart them
   ctl dev db [--detach] | ctl dev db stop    the data core alone (ctl dev db -h)
   ctl dev stop [--all] [--nqa]               stop the apps, optionally the data core (ctl dev stop -h)' \
 "Arguments
@@ -36,6 +39,8 @@ $(for a in $(app_names); do printf '  %-10s %s%s%s\n' "$a" "$C_GRN" "$(app_cmd "
 Options
   -d, --detach    run in the BACKGROUND: logs → LOGS_DIR/dev/dev-<app>.log, records → LOGS_DIR/run/.
                   Attach with 'ctl ps' → a; stop with ctl dev stop.
+  --build         build the named apps, or every app with a build step, then restart them in the
+                  background. A failed build leaves the running app as it is
   --all           start the data core without asking when it is down
   --no-core       don't touch the data core; assume it is reachable
   --nqa           no questions — skip the app picker and start a stopped data core;
@@ -51,16 +56,19 @@ The start is detached and builds no engine image. Migrations then run (ctl db mi
 every launch, because a running core can still lack this checkout's newest migration. Then the
 host processes start. Stopping the apps (Ctrl-C, ctl dev stop) never stops the data core; ctl dev db
 stop, ctl dev stop --all and ctl stop do.
+An app with a build step, such as a Rust server, is built once before it starts. No edit starts a build:
+finish the edits, then run ctl dev --build once.
 Before startup, validate configuration and synchronize source dependencies with locked versions.
 Missing settings point to ctl setup env. Help and dry-run do not install anything.
 Run \`ctl clean rust\` after stopping the Rust app to remove its debug builds and managed logs."; }
 
 # parse: positionals = apps, flags anywhere
-apps=() dry=0 detach=0 no_core=0 nqa=0 all=0
+apps=() dry=0 build=0 detach=0 no_core=0 nqa=0 all=0
 while (( $# )); do case "$1" in
   -h|--help)     HELP_MODE=1 usage; exit 0 ;;
   --dry-run|-n)  dry=1; shift ;;
   -d|--detach)   detach=1; shift ;;
+  --build)       build=1 detach=1; shift ;;
   --all)         all=1; shift ;;
   --proxy)       die "--proxy is not supported; use the frontend dev server proxy" ;;
   --no-core)     no_core=1; shift ;;
@@ -68,6 +76,16 @@ while (( $# )); do case "$1" in
   -*)            die "unknown flag '$1' (see ctl dev -h)" ;;
   *)             app_names | grep -qx "$1" || die "unknown app '$1' — one of: $(app_names | join_sp)"; apps+=("$1"); shift ;;
 esac; done
+# --build: only apps with a build step, and with none named every one of them
+if (( build )); then
+  if (( ${#apps[@]} == 0 )); then
+    while IFS= read -r a; do [[ -z $(app_build_cmd "$a") ]] || apps+=("$a"); done < <(app_names)
+    (( ${#apps[@]} )) || die "no app here has a build step (app_build_cmd in scripts/dev/_apps.sh)"
+  fi
+  for a in "${apps[@]}"; do
+    [[ -n $(app_build_cmd "$a") ]] || die "$a has no build step; it reloads its own source"
+  done
+fi
 # no apps named: pick in a terminal (same widget as `ctl up`), else every app
 if (( ${#apps[@]} == 0 )); then
   mapfile -t ALL_APPS < <(app_names)
@@ -91,7 +109,10 @@ if (( dry )); then
     [[ -n $controller ]] || continue
     say "controller $controller   $(controller_command "$controller")"
   done < <(controller_names "${apps[@]}")
-  for a in "${apps[@]}"; do say "$(printf '%-11s' "$a") $(app_cmd "$a")"; done
+  for a in "${apps[@]}"; do
+    [[ -z $(app_build_cmd "$a") ]] || say "build       $(app_build_cmd "$a")"
+    say "$(printf '%-11s' "$a") $(app_cmd "$a")"
+  done
   exit 0
 fi
 
@@ -106,6 +127,21 @@ for a in "${apps[@]}"; do
   require_tools "${app_requirements[@]}"
 done
 process_init
+
+# Build before anything starts or stops, so a failed build changes nothing that runs. An app that is
+# already up is built only for --build. A foreground ctl dev watches its own apps and would end when one
+# is replaced under it, so --build refuses there.
+for a in "${apps[@]}"; do
+  build_cmd="$(app_build_cmd "$a")"
+  [[ -n $build_cmd ]] || continue
+  if (( build )); then
+    for record in "$LOGS_DIR"/run/follow-dev-"$a"-*.process; do
+      ! process_running "$record" || die "$a runs in a foreground ctl dev — press Ctrl-C there and run ctl dev again, which builds it once"
+    done
+  elif [[ -n "$(port_pid "$(app_port "$a")")" ]]; then continue; fi
+  step "building $a"
+  bash -c "$build_cmd" || die "the build of $a failed; nothing was started or stopped"
+done
 
 # data core — reused when it is already up; otherwise `ctl dev db --detach`, after asking. Skipped
 # cleanly when DATA_SVCS is empty (no-data-core projects) or --no-core.
@@ -122,6 +158,14 @@ done <<< "$controllers"
 
 for a in "${apps[@]}"; do
   probe="$(app_ready_cmd "$a")"
+  if (( build )); then
+    listener="$(port_pid "$(app_port "$a")")"
+    if [[ -n $listener ]]; then
+      record="$(process_for_pid "$listener")" || die "$a's port is held by a process ctl did not start; stop it, then run ctl dev $a"
+      process_stop "$record" "$CTL_ROOT" || die "could not stop the running $a"
+    fi
+    process_stop "$LOGS_DIR/run/dev-$a.process" "$CTL_ROOT" || die "could not stop the running $a"
+  fi
   if [[ -n "$(port_pid "$(app_port "$a")")" ]]; then
     process_ready "$(app_ready_timeout "$a")" "$probe" || exit $?
     ok "$a already ready — skipping"
