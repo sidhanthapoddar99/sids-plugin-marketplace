@@ -1,31 +1,37 @@
 """The database fixtures of the api's tests.
 
-The project's fastgate resource file gives each pytest-xdist worker a migrated database of its own and
-removes it when the run ends. Its commands set TEST_WORKER_DATABASE_URLS: one URL per worker, in
-worker order, separated by spaces. Each URL's search path finds the app's tables, because the tests
-name them without a schema.
+fastgate's PostgreSQL service (`.fastgate/resources/database.yaml` with `pg.sh`) prepares one
+throwaway server with the migrated database `start_data` and exports `ADMIN_URL`. The test group
+passes `env: { DATABASE_URL: "{ADMIN_URL}" }`, and this session fixture clones `start_data` once per
+pytest-xdist worker owned by the plain `tests` login, then drops it when the worker exits.
 """
 
+import asyncio
 import os
 import re
-from collections.abc import AsyncIterator
-from urllib.parse import urlsplit
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
 import pytest
 
 
-def worker_index(worker: str, servers: int) -> int:
-    """The entry worker gw<n> takes in TEST_WORKER_DATABASE_URLS. A run without workers takes the
-    first. Any other name or a missing entry fails, because a guess shares another worker's rows."""
-    index = 0 if worker == "master" else int(worker[2:]) if re.fullmatch(r"gw\d+", worker) else -1
-    if not 0 <= index < servers:
-        pytest.fail(
-            f"no test database for {worker}: TEST_WORKER_DATABASE_URLS lists {servers}. "
-            "Run this suite with fastgate, whose resource file sets it",
-            pytrace=False,
-        )
-    return index
+def worker_database_name(worker: str, suffix: str) -> str:
+    """A unique database name for one pytest-xdist worker, or fail on an unexpected worker name."""
+    if worker != "master" and not re.fullmatch(r"gw\d+", worker):
+        pytest.fail(f"unexpected pytest-xdist worker name: {worker!r}", pytrace=False)
+    return f"test_{worker}_{suffix}"
+
+
+def worker_database_url(admin_url: str, db_name: str) -> str:
+    """Point `admin_url` at `db_name` using the plain `tests` login (no superuser)."""
+    parts = urlsplit(admin_url)
+    password = f":{parts.password}" if parts.password is not None else ""
+    port = f":{parts.port}" if parts.port is not None else ""
+    host = parts.hostname or "127.0.0.1"
+    netloc = f"tests{password}@{host}{port}"
+    return urlunsplit((parts.scheme, netloc, f"/{db_name}", parts.query, ""))
 
 
 async def connect(url: str) -> asyncpg.Connection:
@@ -40,11 +46,30 @@ async def connect(url: str) -> asyncpg.Connection:
         pytest.fail(f"cannot connect to the test database {where}: {reason}", pytrace=False)
 
 
+async def _run_admin(admin_url: str, statement: str) -> None:
+    connection = await connect(admin_url)
+    try:
+        await connection.execute(statement)
+    finally:
+        await connection.close()
+
+
 @pytest.fixture(scope="session")
-def database_url(worker_id: str) -> str:
-    """This worker's own migrated database. Read it here, never at import."""
-    urls = os.environ.get("TEST_WORKER_DATABASE_URLS", "").split()
-    return urls[worker_index(worker_id, len(urls))]
+def database_url(worker_id: str) -> Iterator[str]:
+    """This worker's own migrated database, cloned from `start_data`."""
+    admin = os.environ.get("DATABASE_URL", "").strip()
+    if not admin:
+        pytest.fail(
+            'DATABASE_URL is not set. Run this suite with fastgate (database.postgres with '
+            'env: { DATABASE_URL: "{ADMIN_URL}" })',
+            pytrace=False,
+        )
+    name = worker_database_name(worker_id, uuid.uuid4().hex)
+    asyncio.run(_run_admin(admin, f'CREATE DATABASE "{name}" TEMPLATE start_data OWNER tests'))
+    try:
+        yield worker_database_url(admin, name)
+    finally:
+        asyncio.run(_run_admin(admin, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
 @pytest.fixture

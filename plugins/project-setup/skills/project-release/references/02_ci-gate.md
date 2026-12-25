@@ -10,12 +10,12 @@ This page owns `gate.yml`: the checks a person runs with `fastgate gate`, run by
 | a push of the default branch | `fastgate gate --delta <the commit before the push>` |
 | a push whose base CI cannot find (a new branch, a force push), or a run by hand | `fastgate gate --all` |
 
-- It installs the fastgate version that `min-version` in `fastgate.toml` names, from that release's own install script, so a new fastgate release never changes a run. Raise `min-version` to move CI. The template ships `fastgate.toml` as comments only, so CI fails until it is set up by the steps in those comments.
+- It installs the fastgate version that `min-version` in `.fastgate/fastgate.yaml` names, from that release's own install script, so a new fastgate release never changes a run. Raise `min-version` to move CI. The template ships `.fastgate/fastgate.yaml` as comments only, so CI fails until it is set up by the steps in those comments. A repo that still has `fastgate.toml` gets an error naming `fastgate config migrate`.
 - `FASTGATE_GUARD=off`, because a runner has no user systemd for fastgate's memory guard. The runner's own memory is then the limit.
 - `WORKTREE_ONLY=0`, because a CI clone is a main tree with no slots.
 - A new push to a pull request cancels its older run. Every push of the default branch gets a group of its own, so its run is never cancelled or dropped from the queue, because each one decides whether its commit may release.
 - The checkout has the whole history (`fetch-depth: 0`), because `--delta` needs its base.
-- mise comes from `jdx/mise-action`, and `ctl setup` installs the tools. The action caches them, so the second run is fast. fastgate's stored passes are not cached, so every selected target runs.
+- mise comes from `jdx/mise-action`, and `ctl setup` installs the tools. The action caches them, so the second run is fast. fastgate's stored passes are not cached, so every selected check runs.
 - A private repository's runner has 2 cores and 8 GB, a public one's 4 cores and 16 GB. fastgate sizes its work to the machine. A Rust-heavy gate that still runs out of memory on 8 GB needs a larger runner (`06_github.md`).
 - A pull request from a fork gets no secrets and a read-only token. The gate needs neither.
 

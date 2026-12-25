@@ -31,7 +31,7 @@ One paragraph: what this product is and which apps make it.
 | `ctl up preset [<name>]` · `ctl up set-preset` | run a saved `up` line · save one from the pickers |
 | `ctl db migrate [new "<msg>"]` | apply or create a migration |
 | `ctl manage ops\|settings` | the break-glass operator console |
-| `fastgate run [target] [--filter <name>]` | every suite, one suite, or the tests a name matches |
+| `fastgate run [check] [--filter <name>]` | every suite, one boundary or group, or the tests a name matches |
 | `fastgate gate [--delta <base>]` · `fastgate merge <branch>` | every check on your changes · land a branch; more in `fastgate --help` |
 | `ctl setup` · `ctl setup env` · `ctl check` · `ctl status` | create env files and deps · only `.env`, credentials and storage dirs · the repo contract · the doctor |
 | `ctl worktree create\|list\|remove\|trim` | named worktrees in `.worktrees/` on a pool of warm slots |
@@ -73,7 +73,7 @@ docker/    compose.base + modifiers · compose.m.<modifier> · presets.yaml
 scripts/   ctl workers
 data/      actual data: engine mounts, datasets. gitignored
 logs/      produced state: logs, pids, backups, frozen builds. gitignored
-fastgate.toml   the steps to set fastgate up, which runs the tests and checks
+.fastgate/      fastgate config (starts with fastgate.yaml: the steps to set it up)
 .env.template   the grouped env contract (committed); ctl setup creates the ignored root .env
 ```
 

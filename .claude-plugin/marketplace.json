@@ -122,7 +122,7 @@
         "url": "https://github.com/sidhanthapoddar99/fastgate.git",
         "path": "plugins/fastgate"
       },
-      "description": "Set up, run and read fastgate, which runs only the tests, lint and type checks a change needs, and shares one machine fairly between coding agents. One skill with a setup guide and templates for common project shapes.",
+      "description": "Set up, run and read fastgate, which runs only the tests, lint, format and type checks a change needs, reuses unchanged passes, and shares one machine fairly between coding agents. One skill with the YAML config guide, testing practice, review passes and templates for common project shapes.",
       "homepage": "https://github.com/sidhanthapoddar99/fastgate",
       "repository": "https://github.com/sidhanthapoddar99/fastgate",
       "author": {

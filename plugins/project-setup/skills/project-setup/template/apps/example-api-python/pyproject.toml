@@ -4,8 +4,8 @@ version = "0.1.0"
 requires-python = ">=<version>"
 dependencies = ["fastapi", "uvicorn", "pydantic-settings", "sqlalchemy", "asyncpg", "redis", "pyyaml", "python-dotenv"]
 [dependency-groups]
-# the checks' tools are pinned here, per app: lint (ruff) · types (mypy) · dead code (deptry) · audit (bandit, pip-audit)
-dev = ["pytest", "pytest-asyncio", "pytest-xdist", "ruff", "httpx", "mypy", "deptry", "bandit", "pip-audit"]
+# the checks' tools are pinned here, per app: lint (ruff) · types (mypy) · dead code (deptry) · security (bandit)
+dev = ["pytest", "pytest-asyncio", "pytest-xdist", "ruff", "httpx", "mypy", "deptry", "bandit"]
 
 # tests/ imports app, so the app folder is on the path. Async tests and fixtures need no marker each.
 # fastgate sets the pytest-xdist worker count, so it is not set here.

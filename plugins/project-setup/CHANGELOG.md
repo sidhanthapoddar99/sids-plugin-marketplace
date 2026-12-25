@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.38.0
+
+**Breaking: the template now targets fastgate 0.9.0 and its YAML config folder `.fastgate/`.** `fastgate.toml` is gone from the template; `.fastgate/fastgate.yaml` replaces it as the comments-only setup guide.
+
+- **`.fastgate/fastgate.yaml` replaces `fastgate.toml`** in the template, written anew for fastgate 0.9.0: `fastgate init`, the fastgate skill's templates (`templates/starter/.fastgate/`, `templates/apps-stack/.fastgate/`), services with `run`, `ready`, `refresh`, `cleanup`, `reads`, `request`, `env` and `export`, and `pg.sh` for PostgreSQL.
+- **`ctl check`, `ctl setup`, `ctl status` and `gate.yml`** read `min-version` from `.fastgate/fastgate.yaml` (YAML syntax, quoted or unquoted, with optional comments). `ctl check` accepts `0.9.0` or newer. A repo that still has `fastgate.toml` and no `.fastgate/fastgate.yaml` gets one line naming `fastgate config migrate`.
+- **Skill pages, `template/AGENTS.md` and `template/apps/example-api-python/` match fastgate 0.9.0**: `fastgate vulnerabilities` replaces `cargo-audit` and `pip-audit`, custom checks replace old `command` targets, and the API example's `tests/conftest.py` clones `start_data` per pytest-xdist worker from `DATABASE_URL` (`{ADMIN_URL}` from `pg.sh`) instead of reading `TEST_WORKER_DATABASE_URLS`.
+
+### Moving a repo made from 0.37.1 or older
+
+1. Ask the user before you run `fastgate update` to 0.9.0 or newer, because every project on the machine shares the program.
+2. Move the project's config with `fastgate config migrate` (follow the fastgate skill's `references/22_from-0.8.md`), and set `min-version: 0.9.0` (or newer) in `.fastgate/fastgate.yaml`.
+3. Take `scripts/common/` (with `template-core.sha256`), `scripts/config/_fastgate-rules.sh`, `scripts/config/check.sh` and `scripts/config/setup.sh` from the template. If the repo has `.github/workflows/gate.yml`, update its `Install fastgate` step to read `.fastgate/fastgate.yaml`.
+4. If the repo uses the API example's pytest database fixture, update `tests/conftest.py` from `template/apps/example-api-python/tests/conftest.py` and configure `database.postgres` with `pg.sh` and `env: { DATABASE_URL: "{ADMIN_URL}" }`.
+5. Run `fastgate check` and `./ctl check`.
+
 ## 0.37.1
 
 **A restart under `ctl dev --build` no longer compiles.** The Rust example now starts the program its build wrote. Before, it started with `cargo run`, which compiled again after the old app was stopped. An edit made in between went in unasked, and one that did not compile left the app down.

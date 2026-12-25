@@ -226,6 +226,47 @@ def test_a_workflow_from_add_passes_ctl_check(project):
     assert "1 release workflow(s), each filled in" in section, section
 
 
+@pytest.mark.parametrize("line, want", [
+    ("min-version: 0.9.0\n", "0.9.0"),
+    ('min-version: "0.9.2"  # note\n', "0.9.2"),
+    ("min-version: '1.0.0'\n", "1.0.0"),
+])
+def test_gate_workflow_installs_the_min_version_from_fastgate_yaml(tmp_path: Path, line: str, want: str):
+    flow = yaml.safe_load((WORKFLOWS / "gate.yml").read_text())
+    [step] = [s for s in flow["jobs"]["gate"]["steps"] if s.get("name") == "Install fastgate"]
+    (tmp_path / ".fastgate").mkdir()
+    (tmp_path / ".fastgate/fastgate.yaml").write_text(line)
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    seen = tmp_path / "seen"
+    (fake / "curl").write_text(f'#!/bin/sh\necho "curl $*" >> "{seen}"\necho "echo sh \\$*"\n')
+    (fake / "curl").chmod(0o755)
+    gh_path = tmp_path / "github_path"
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True,
+        env={"PATH": f"{fake}:{os.environ['PATH']}", "HOME": str(tmp_path), "GITHUB_PATH": str(gh_path)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"fastgate/v{want}/install.sh" in seen.read_text()
+    assert f"--version {want}" in result.stdout
+
+
+def test_gate_workflow_flags_unset_yaml_and_legacy_fastgate_toml(tmp_path: Path):
+    flow = yaml.safe_load((WORKFLOWS / "gate.yml").read_text())
+    [step] = [s for s in flow["jobs"]["gate"]["steps"] if s.get("name") == "Install fastgate"]
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "GITHUB_PATH": str(tmp_path / "gh_path")}
+    (tmp_path / ".fastgate").mkdir()
+    shutil.copy(SETUP_TEMPLATE / ".fastgate/fastgate.yaml", tmp_path / ".fastgate/fastgate.yaml")
+    unset = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True, env=env)
+    assert unset.returncode == 1
+    assert ".fastgate/fastgate.yaml sets no min-version" in unset.stdout
+    (tmp_path / ".fastgate/fastgate.yaml").unlink()
+    (tmp_path / "fastgate.toml").write_text('[general]\nmin-version = "0.8.1"\n')
+    legacy = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True, env=env)
+    assert legacy.returncode == 1
+    assert "fastgate config migrate" in legacy.stdout
+
+
 # ── the version each workflow reads ──────────────────────────────────────────────────────────────
 
 def run_plan(root: Path, part: str) -> tuple[subprocess.CompletedProcess, dict, str]:

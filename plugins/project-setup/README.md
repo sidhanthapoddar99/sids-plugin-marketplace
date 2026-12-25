@@ -20,7 +20,7 @@ The skill is opinionated on purpose. One repo tree, one entrypoint (`ctl`), one 
 ## What the template gives you
 
 - `ctl`: one entrypoint, copied from the template and never rewritten. `ctl setup`, `ctl setup env`, `ctl check`, `ctl dev`, `ctl dev db`, `ctl dev stop`, `ctl stop`, `ctl clean rust`, `ctl up [--config c] +modifier`, `ctl up preset <name>`, `ctl db migrate`, `ctl worktree create|list|remove|trim`. Run `template/ctl --help` for the list.
-- `fastgate.toml`: the steps to set fastgate up from its own skill, which then runs the linters, type checks, tests and `ctl check`. `ctl check` fails until it is set up. `fastgate gate` checks what a change reaches, and `ctl --help` lists the other common commands. `ctl setup` says when fastgate is missing or too old.
+- `.fastgate/fastgate.yaml`: the steps to set fastgate up from its own skill, which then runs the linters, format checks, type checks, tests and `ctl check`. `ctl check` fails until it is set up. `fastgate gate` checks what a change reaches, and `ctl --help` lists the other common commands. `ctl setup` says when fastgate is missing or too old.
 - `ctl worktree`: every git worktree lives at `.worktrees/<name>`, on a pool of warm slots that keep their builds, ports and data across branches.
 - `AUTH_ENABLED=FALSE` lets development and tests run without sign-in, as a reserved `default` user, on this machine only. Containers always run `TRUE`.
 - `fastgate merge <branch>` is the one way a branch lands: it brings the default branch in, gates the merged tree once and moves the default branch. It never pushes and sets no version. A version is raised in the part's own manifest, in a release commit, and CI publishes it.
