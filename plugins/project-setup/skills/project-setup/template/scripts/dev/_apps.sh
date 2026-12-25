@@ -13,9 +13,12 @@ app_port()  { case "$1" in
   single)    port_of WEB_APP_PORT ;;
   docs)      port_of WEB_DOCS_PORT ;;     dashboard) port_of DASHBOARD_PORT ;;
   *)         die "unknown app '$1' — one of: $(app_names | join_sp)" ;; esac; }
+# Where the Rust engine's build writes and its start reads. A target folder set in the shell wins. The
+# build names the folder too, so a Cargo config cannot move it away from the start.
+engine_target() { printf '%s' "${CARGO_TARGET_DIR:-apps/example-engine-rust/target}"; }
 app_cmd()   { case "$1" in
   api)       printf 'uv run --directory apps/example-api-python uvicorn app.main:app --reload --host %q --port %q' "${API_HOST:-localhost}" "$(app_port api)" ;;
-  engine)    printf 'cargo run --manifest-path apps/example-engine-rust/Cargo.toml' ;;
+  engine)    printf '%q' "$(engine_target)/debug/api" ;;   # the binary app_build_cmd wrote, named after its crate
   landing)   printf 'bun --cwd apps/example-multi-web-app/landing dev --port %q' "$(app_port landing)" ;;
   app)       printf 'bun --cwd apps/example-multi-web-app/app dev --port %q' "$(app_port app)" ;;
   single)    printf 'bun --cwd apps/example-single-web-app-vite dev --port %q' "$(app_port single)" ;;
@@ -26,9 +29,11 @@ app_cmd()   { case "$1" in
 # app_build_cmd APP — the build of an app that must compile before it runs; prints nothing for an app that
 # reloads its own source. `ctl dev` runs it once before a start, and `ctl dev --build` runs it after the
 # edits are done. Nothing watches the source, because a compile on every edit wears the disk and builds
-# half-finished work. For WASM, put the package's development build first, joined with &&.
+# half-finished work. app_cmd starts the program this build wrote, never `cargo run`: that would compile
+# again after the old app was stopped, and an edit that does not compile would leave the app down. For
+# WASM, put the package's development build first, joined with &&.
 app_build_cmd() { case "$1" in
-  engine) printf 'cargo build --manifest-path apps/example-engine-rust/Cargo.toml' ;;
+  engine) printf 'cargo build --manifest-path apps/example-engine-rust/Cargo.toml --bin api --target-dir %q' "$(engine_target)" ;;
 esac; }
 
 app_tools() { case "$1" in
