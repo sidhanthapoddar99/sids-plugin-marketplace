@@ -112,6 +112,7 @@ def test_check_asks_only_that_fastgate_is_set_up_and_new_enough(tmp_path: Path) 
     (tmp_path / "fastgate.toml").write_text('[general]\nmin-version = "0.8.1"\n')
     legacy = run_worker(tmp_path, CHECK)
     assert legacy.returncode != 0
+    assert "fastgate 0.9.0" in legacy.stderr
     assert "fastgate config migrate" in legacy.stderr
     assert ".fastgate/fastgate.yaml missing" not in legacy.stderr
 

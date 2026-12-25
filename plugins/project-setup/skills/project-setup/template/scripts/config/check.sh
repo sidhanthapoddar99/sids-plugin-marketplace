@@ -36,7 +36,7 @@ Rules
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
   fastgate  .fastgate/fastgate.yaml is set up (the template ships it as comments: the steps to set it
-            up), and its min-version is 0.9.0 or newer; a legacy fastgate.toml names
+            up), and its min-version is 0.9.0 or newer; a legacy fastgate.toml names fastgate 0.9.0's
             `fastgate config migrate`. Its shape is fastgate's: `fastgate check` proves it
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —

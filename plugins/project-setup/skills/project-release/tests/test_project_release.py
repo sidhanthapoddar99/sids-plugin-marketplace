@@ -264,6 +264,7 @@ def test_gate_workflow_flags_unset_yaml_and_legacy_fastgate_toml(tmp_path: Path)
     (tmp_path / "fastgate.toml").write_text('[general]\nmin-version = "0.8.1"\n')
     legacy = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True, env=env)
     assert legacy.returncode == 1
+    assert "fastgate 0.9.0" in legacy.stdout
     assert "fastgate config migrate" in legacy.stdout
 
 

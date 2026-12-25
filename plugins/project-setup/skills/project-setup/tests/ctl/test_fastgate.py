@@ -97,5 +97,6 @@ def test_a_legacy_fastgate_toml_names_config_migrate(tmp_path: Path) -> None:
     result = state(tmp_path, "0.9.0", legacy_toml='[general]\nmin-version = "0.8.1"\n')
     assert result.returncode == 1
     assert "fastgate 0.9.0" in result.stdout
+    assert "fastgate 0.9.0" in result.stderr
     assert "fastgate config migrate" in result.stderr
     assert "is not set up yet" not in result.stderr

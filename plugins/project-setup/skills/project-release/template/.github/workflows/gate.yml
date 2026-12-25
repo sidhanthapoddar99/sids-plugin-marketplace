@@ -48,7 +48,7 @@ jobs:
       - name: Install fastgate
         run: |
           if [[ ! -f .fastgate/fastgate.yaml && -f fastgate.toml ]]; then
-            echo "::error::fastgate.toml is from fastgate 0.8 or older; move it to .fastgate/ with 'fastgate config migrate'"
+            echo "::error::fastgate.toml is from fastgate 0.8 or older; move it to .fastgate/ with fastgate 0.9.0: 'fastgate config migrate'"
             exit 1
           fi
           version=$(sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" .fastgate/fastgate.yaml 2>/dev/null | head -1)

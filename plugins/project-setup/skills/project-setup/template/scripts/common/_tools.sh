@@ -87,10 +87,10 @@ FASTGATE_INSTALL='curl -fsSL https://raw.githubusercontent.com/sidhanthapoddar99
 
 # The template ships .fastgate/fastgate.yaml as comments only: the steps to set fastgate up. A file
 # with no non-comment line has never been set up, so fastgate has nothing to run until someone follows
-# them. A repo still carrying fastgate.toml from 0.8 or older is pointed at `fastgate config migrate`.
+# them. A repo still carrying fastgate.toml from 0.8 or older is pointed at fastgate 0.9.0's `config migrate`.
 FASTGATE_CONFIG=".fastgate/fastgate.yaml"
 FASTGATE_NOT_SET_UP="$FASTGATE_CONFIG is not set up yet: follow the steps in its comments"
-FASTGATE_OLD_TOML="fastgate.toml is from fastgate 0.8 or older — move it to .fastgate/ with 'fastgate config migrate'"
+FASTGATE_OLD_TOML="fastgate.toml is from fastgate 0.8 or older — move it to .fastgate/ with fastgate 0.9.0: 'fastgate config migrate'"
 fastgate_set_up() { grep -qE '^[[:space:]]*[^[:space:]#]' "$CTL_ROOT/$FASTGATE_CONFIG" 2>/dev/null; }
 fastgate_min_version() {
   sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" \
