@@ -142,7 +142,7 @@ The trim covers the slots only. In the main tree, `ctl clean rust` removes the d
 ## The main-tree guard
 
 `ctl dev` and `ctl build` refuse in the main tree and point at `ctl worktree create`. Nothing stops fastgate there, so running it only in a slot is a rule of the brief. The guard is on by default, because a build in the main tree costs twice:
-- **Time.** The main tree's build folders fall behind while the work happens in slots, so a build there recompiles most of the dependency graph. On Studio, one gate in the main tree took 836 s, where the same kind of gate in a warm slot took 340 s; Cargo recompiled 345 crates for the type check alone, third-party crates among them.
+- **Time.** The main tree's build folders fall behind while the work happens in slots, so a build there recompiles most of the dependency graph. In one project, one gate in the main tree took 836 s, where the same kind of gate in a warm slot took 340 s; Cargo recompiled 345 crates for the type check alone, third-party crates among them.
 - **Disk.** Each build folder in the main tree is a second full set of outputs beside the slots', often several GB per Rust app.
 
 The guard lets these through:

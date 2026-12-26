@@ -111,18 +111,19 @@ def test_notes_read_a_named_changelog_and_print_nothing_without_one(tmp_path):
 # ── published.sh against a local registry ───────────────────────────────────────────────────────
 
 class Registry:
-    """A local HTTP server: answers[path] = (status, body). Unknown paths get 404. It records the
-    Authorization header of each request."""
+    """A local HTTP server: answers[path] = (status, body), and once[path] answers one request before
+    it. Unknown paths get 404. It records the Authorization header of each request."""
 
     def __init__(self):
         self.answers: dict[str, tuple[int, str]] = {}
+        self.once: dict[str, tuple[int, str]] = {}
         self.seen: list[tuple[str, str]] = []
         registry = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 registry.seen.append((self.path, self.headers.get("Authorization", "")))
-                status, body = registry.answers.get(self.path, (404, "{}"))
+                status, body = registry.once.pop(self.path, None) or registry.answers.get(self.path, (404, "{}"))
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -162,6 +163,25 @@ def test_200_is_published_404_is_new_and_anything_else_stops(tmp_path, registry,
         registry.answers[path] = (status, "{}")
         result = run(root, "published.sh", kind, name, version, env=env)
         assert result.returncode == 1 and result.stdout == "" and f"answered HTTP {status}" in result.stderr
+
+
+def test_a_retry_never_writes_to_dev_null(tmp_path, registry):
+    """curl 8.5.0 cannot empty /dev/null before a retry: it exits 23 and prints no status. A stand-in
+    curl refuses such a call, so the test proves the same on a machine with a newer curl."""
+    root = repo(tmp_path)
+    tools = tmp_path / "old-curl"
+    tools.mkdir()
+    (tools / "curl").write_text(
+        '#!/bin/bash\n[[ "$*" == *"-o /dev/null"* && "$*" == *--retry* ]] && exit 23\n'
+        f'exec {shutil.which("curl")} "$@"\n')
+    (tools / "curl").chmod(0o755)
+    env = {"CRATES_URL": registry.url, "PATH": f"{tools}:{os.environ['PATH']}"}
+    path = "/api/v1/crates/engine/1.0.0"
+    registry.answers[path] = (200, "{}")
+    assert run(root, "published.sh", "crate", "engine", "1.0.0", env=env).stdout == "published\n"
+    registry.once[path] = (503, "{}")
+    assert run(root, "published.sh", "crate", "engine", "1.0.0", env=env).stdout == "published\n"
+    assert [seen for seen, _ in registry.seen] == [path] * 3, "one request, then the 503 and its retry"
 
 
 def test_a_registry_that_does_not_answer_stops_the_check(tmp_path):
