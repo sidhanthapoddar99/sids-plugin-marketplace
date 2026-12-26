@@ -4,12 +4,9 @@
 # proves it. ctl asks only that it is set up and new enough for the steps in the template's
 # .fastgate/fastgate.yaml.
 
-FASTGATE_OLDEST=0.9.0   # the oldest a new project should start on
+FASTGATE_OLDEST=0.9.2   # the oldest a new project should start on
 
-if [[ ! -f $FASTGATE_CONFIG ]]; then
-  if [[ -f fastgate.toml ]]; then fail "$FASTGATE_OLD_TOML"
-  else fail "$FASTGATE_CONFIG missing — copy it from the template and follow the steps in its comments"
-  fi
+if [[ ! -f $FASTGATE_CONFIG ]]; then fail "$FASTGATE_CONFIG missing — copy it from the template and follow the steps in its comments"
 elif ! fastgate_set_up; then fail "$FASTGATE_NOT_SET_UP"
 else
   need=$(fastgate_min_version "$FASTGATE_CONFIG")

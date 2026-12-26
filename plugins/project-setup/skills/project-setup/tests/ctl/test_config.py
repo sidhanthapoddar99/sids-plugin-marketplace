@@ -53,7 +53,7 @@ def scaffold_check(root: Path, body: str) -> None:
 
 # A fastgate config set up as the fastgate skill's starter sets one up: the template ships only the
 # steps, as comments, so a test that needs a passing `ctl check` writes the set-up files itself.
-FASTGATE_CONFIG = "min-version: 0.9.0\n\ngate:\n  without: [lint, typecheck]\n"
+FASTGATE_CONFIG = "min-version: 0.9.2\n\ngate:\n  without: [lint, typecheck]\n"
 def set_up_fastgate(root: Path) -> None:
     (root / ".fastgate").mkdir(exist_ok=True)
     (root / ".fastgate/fastgate.yaml").write_text(FASTGATE_CONFIG)
@@ -100,21 +100,15 @@ def test_check_asks_only_that_fastgate_is_set_up_and_new_enough(tmp_path: Path) 
     assert run_worker(tmp_path, CHECK).returncode == 0
     (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
     assert run_worker(tmp_path, CHECK).returncode == 0, "the gate's rungs are fastgate's to judge"
-    for line in ("min-version: 0.9.1", 'min-version: "0.10.0"  # note', "min-version: '1.0.0'"):
+    for line in ("min-version: 0.9.3", 'min-version: "0.10.0"  # note', "min-version: '1.0.0'"):
         config.write_text(f"{line}\ngate:\n  without: [lint, typecheck]\n")
         assert run_worker(tmp_path, CHECK).returncode == 0, line
     config.write_text("min-version: 0.8.1\ngate:\n  without: [lint, typecheck]\n")
-    assert "min-version 0.8.1 is older than 0.9.0" in run_worker(tmp_path, CHECK).stderr
+    assert "min-version 0.8.1 is older than 0.9.2" in run_worker(tmp_path, CHECK).stderr
     config.write_text("gate:\n  without: [lint, typecheck]\n")
     assert ".fastgate/fastgate.yaml sets no min-version" in run_worker(tmp_path, CHECK).stderr
     config.unlink()
     assert ".fastgate/fastgate.yaml missing" in run_worker(tmp_path, CHECK).stderr
-    (tmp_path / "fastgate.toml").write_text('[general]\nmin-version = "0.8.1"\n')
-    legacy = run_worker(tmp_path, CHECK)
-    assert legacy.returncode != 0
-    assert "fastgate 0.9.0" in legacy.stderr
-    assert "fastgate config migrate" in legacy.stderr
-    assert ".fastgate/fastgate.yaml missing" not in legacy.stderr
 
 
 def test_check_names_the_template_fastgate_config_as_not_set_up(tmp_path: Path) -> None:
@@ -122,7 +116,6 @@ def test_check_names_the_template_fastgate_config_as_not_set_up(tmp_path: Path) 
     copy is red with one line until someone follows them, never green with nothing run."""
     scaffold_check(tmp_path, "API_PORT=8000\n")
     shutil.copy(TEMPLATE / ".fastgate/fastgate.yaml", tmp_path / ".fastgate/fastgate.yaml")
-    assert not (TEMPLATE / "fastgate.toml").exists(), "fastgate 0.9.0 uses .fastgate/fastgate.yaml"
     assert [p.name for p in (TEMPLATE / ".fastgate").iterdir()] == ["fastgate.yaml"], \
         "the fastgate skill owns the config's shape, so the template ships only the setup guide"
     result = run_worker(tmp_path, CHECK)

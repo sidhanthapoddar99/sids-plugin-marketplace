@@ -73,7 +73,7 @@ Requires Codex CLI 0.147 or later. Check with `codex --version`.
 | [`instruction-writing`](plugins/instruction-writing) | How to write instruction files for AI agents: CLAUDE.md, AGENTS.md, rules files, SKILL.md bodies, references, briefs. Ten rules with their reasons, a review rubric, before-and-after examples. | Released (v0.1.1) |
 | `uvenv` ([repo](https://github.com/sidhanthapoddar99/uvenv)) | Operating manual for `uvenv` — bash/zsh wrapper around mise + uv that gives conda-style named global Python venvs you can activate from anywhere | Released (v0.3.0) |
 | `agent-ks` ([repo](https://github.com/sidhanthapoddar99/agent-knowledge-system)) | Operating manual for the agent-knowledge-system framework — docs, issues, artifacts skills, the `agent-ks` CLI dispatcher, scaffolding commands. Formerly `documentation-guide` | Released (v0.6.0) |
-| `fastgate` ([repo](https://github.com/sidhanthapoddar99/fastgate)) | Set up, run and read fastgate, which runs only the tests, lint, format and type checks a change needs, reuses unchanged passes and shares one machine fairly between coding agents. One skill with the YAML config guide, testing practice, review passes and templates for common project shapes. | Released (v0.9.0) |
+| `fastgate` ([repo](https://github.com/sidhanthapoddar99/fastgate)) | Set up, run and read fastgate, which runs only the tests, lint, format and type checks a change needs, reuses unchanged passes and shares one machine fairly between coding agents. One skill with the YAML config guide, testing practice, review passes and templates for common project shapes. | Released (v0.9.2) |
 
 ---
 

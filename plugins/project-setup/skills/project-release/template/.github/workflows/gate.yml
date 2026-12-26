@@ -47,10 +47,6 @@ jobs:
       # The version .fastgate/fastgate.yaml was written for, so a new fastgate release never changes a run.
       - name: Install fastgate
         run: |
-          if [[ ! -f .fastgate/fastgate.yaml && -f fastgate.toml ]]; then
-            echo "::error::fastgate.toml is from fastgate 0.8 or older; move it to .fastgate/ with fastgate 0.9.0: 'fastgate config migrate'"
-            exit 1
-          fi
           version=$(sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" .fastgate/fastgate.yaml 2>/dev/null | head -1)
           [[ -n $version ]] || { echo "::error::.fastgate/fastgate.yaml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
           curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes

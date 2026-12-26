@@ -227,8 +227,8 @@ def test_a_workflow_from_add_passes_ctl_check(project):
 
 
 @pytest.mark.parametrize("line, want", [
-    ("min-version: 0.9.0\n", "0.9.0"),
-    ('min-version: "0.9.2"  # note\n', "0.9.2"),
+    ("min-version: 0.9.2\n", "0.9.2"),
+    ('min-version: "0.9.10"  # note\n', "0.9.10"),
     ("min-version: '1.0.0'\n", "1.0.0"),
 ])
 def test_gate_workflow_installs_the_min_version_from_fastgate_yaml(tmp_path: Path, line: str, want: str):
@@ -251,7 +251,7 @@ def test_gate_workflow_installs_the_min_version_from_fastgate_yaml(tmp_path: Pat
     assert f"--version {want}" in result.stdout
 
 
-def test_gate_workflow_flags_unset_yaml_and_legacy_fastgate_toml(tmp_path: Path):
+def test_gate_workflow_flags_a_fastgate_yaml_not_set_up(tmp_path: Path):
     flow = yaml.safe_load((WORKFLOWS / "gate.yml").read_text())
     [step] = [s for s in flow["jobs"]["gate"]["steps"] if s.get("name") == "Install fastgate"]
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "GITHUB_PATH": str(tmp_path / "gh_path")}
@@ -260,12 +260,6 @@ def test_gate_workflow_flags_unset_yaml_and_legacy_fastgate_toml(tmp_path: Path)
     unset = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True, env=env)
     assert unset.returncode == 1
     assert ".fastgate/fastgate.yaml sets no min-version" in unset.stdout
-    (tmp_path / ".fastgate/fastgate.yaml").unlink()
-    (tmp_path / "fastgate.toml").write_text('[general]\nmin-version = "0.8.1"\n')
-    legacy = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, capture_output=True, text=True, env=env)
-    assert legacy.returncode == 1
-    assert "fastgate 0.9.0" in legacy.stdout
-    assert "fastgate config migrate" in legacy.stdout
 
 
 # ── the version each workflow reads ──────────────────────────────────────────────────────────────
