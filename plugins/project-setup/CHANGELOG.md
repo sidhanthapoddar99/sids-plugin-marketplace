@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.38.0
+
+**Breaking: the template now targets fastgate 0.9.2 and its config folder `.fastgate/`.**
+
+- **`.fastgate/fastgate.yaml` is the template's fastgate setup guide**, comments only, written for fastgate 0.9.2: `fastgate init`, the fastgate skill's templates (`templates/starter/.fastgate/`, `templates/apps-stack/.fastgate/`), services with `run`, `ready`, `refresh`, `cleanup`, `reads`, `request`, `env` and `export`, and `pg.sh` for PostgreSQL.
+- **`ctl check`, `ctl setup`, `ctl status` and `gate.yml`** read `min-version` from `.fastgate/fastgate.yaml` (YAML syntax, quoted or unquoted, with optional comments). `ctl check` accepts `0.9.2` or newer.
+- **Skill pages, `template/AGENTS.md` and `template/apps/example-api-python/` match fastgate 0.9.2**: `fastgate vulnerabilities` replaces `cargo-audit` and `pip-audit`, `custom` checks run a project's own commands, and the API example's `tests/conftest.py` clones `start_data` per pytest-xdist worker from `DATABASE_URL` (`{ADMIN_URL}` from `pg.sh`) instead of reading `TEST_WORKER_DATABASE_URLS`.
+
+### Moving a repo made from 0.37.1 or older
+
+1. Ask the user before you run `fastgate update` to 0.9.2 or newer, because every project on the machine shares the program.
+2. Set fastgate up in `.fastgate/` with the fastgate skill's setup page (`references/05_setup.md`), and set `min-version: 0.9.2` (or newer) in `.fastgate/fastgate.yaml`.
+3. Take `scripts/common/` (with `template-core.sha256`), `scripts/config/_fastgate-rules.sh`, `scripts/config/check.sh` and `scripts/config/setup.sh` from the template. If the repo has `.github/workflows/gate.yml`, update its `Install fastgate` step to read `.fastgate/fastgate.yaml`.
+4. If the repo uses the API example's pytest database fixture, update `tests/conftest.py` from `template/apps/example-api-python/tests/conftest.py` and configure `database.postgres` with `pg.sh` and `env: { DATABASE_URL: "{ADMIN_URL}" }`.
+5. Run `fastgate check` and `./ctl check`.
+
 ## 0.37.1
 
 **A restart under `ctl dev --build` no longer compiles.** The Rust example now starts the program its build wrote. Before, it started with `cargo run`, which compiled again after the old app was stopped. An edit made in between went in unasked, and one that did not compile left the app down.

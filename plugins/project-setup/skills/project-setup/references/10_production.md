@@ -79,7 +79,7 @@ Rare. When two repos' stacks must reach each other by DNS:
 
 Walk this before the first public deploy, and again when a new service joins. The first three rows are the verification floor growing up with the repo; the rest are the stack.
 
-- [ ] the gate runs the audit targets and an image build, and `AGENTS.md` records them; the audit tools are in `.mise.toml` (the `fastgate` skill)
+- [ ] `vulnerabilities.fail-on` is set in `.fastgate/fastgate.yaml`, the gate runs the security and image-build `custom` checks, and `AGENTS.md` records them; any extra tools (`gitleaks`, `govulncheck`) are in `.mise.toml` (the `fastgate` skill)
 - [ ] the security review has been walked and its answers recorded (`07_security.md`)
 - [ ] git hooks are installed when more than one person commits (the `fastgate` skill)
 - [ ] production `CMD` (gunicorn, one process for Rust/Go/Node); worker count matches the CPU limit; recycling with jitter on Python

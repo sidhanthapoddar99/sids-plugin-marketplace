@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # config/check.sh — `ctl check`. Conformance floor: the rules the layout and env contract impose.
-# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a target too.
+# Read-only. Prints every failure, exits non-zero if any. fastgate runs it as a custom check too.
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../worktree/_git.sh"
@@ -35,8 +35,9 @@ Rules
             200 lines, all of them together at most 32 KiB, and none holds a date (YYYY-MM-DD)
   template  every shared helper in scripts/common/ matches scripts/common/template-core.sha256 outside
             its [ADAPT] blocks, unless AGENTS.md records 'template-core <path>' as an exception
-  fastgate  fastgate.toml is set up (the template ships it as comments: the steps to set it up), and
-            its min-version is 0.7.0 or newer. Its shape is fastgate's: `fastgate check` proves it
+  fastgate  .fastgate/fastgate.yaml is set up (the template ships it as comments: the steps to set it
+            up), and its min-version is 0.9.2 or newer. Its shape is fastgate's: `fastgate check`
+            proves it
   lint      every app ships its lint config with the complexity floor: [tool.ruff] in pyproject.toml,
             .oxlintrc.json beside package.json, clippy.toml beside Cargo.toml, .golangci.yml beside go.mod —
             a linter run without its config reports only its defaults, and ruff's default has no complexity rule

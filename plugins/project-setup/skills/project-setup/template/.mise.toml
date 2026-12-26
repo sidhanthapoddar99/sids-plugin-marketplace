@@ -11,8 +11,8 @@ bun = "latest"                # TypeScript apps
 go = "<version>"              # the Go CLI
 golangci-lint = "<version>"   # the Go lint floor: gofmt, go vet, gocyclo through .golangci.yml
 jq = "<version>"              # ctl itself: stack start, controller locks, migrations, stop. Every repo keeps it
-# Optional tools go here when the user adds the piece: lefthook for git hooks; gitleaks, cargo-audit
-# and govulncheck for fastgate's audit targets. Per-app tools are pinned in the app's own manifest.
+# Optional tools go here when the user adds the piece: lefthook for git hooks; gitleaks
+# and govulncheck for fastgate's custom security checks. Per-app tools are pinned in the app's own manifest.
 # fastgate itself is not here: it is one program per user, shared by every project, and `ctl setup`
 # checks its version.
 

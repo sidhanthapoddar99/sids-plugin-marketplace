@@ -16,7 +16,7 @@ The rules that hold regardless of size. Each row names where the control lives, 
 | Audit | a domain slice (`audit/`) | Durable, queryable records: actor, action, target, outcome, time. Distinct from request logs. Never a secret or a body in a log. Logs carry a retention policy: IP plus user id is PII. |
 | Telemetry and error tracking | one adapter in `core/` | Swappable provider, opt-out enforced once at the boundary. Not day one: metrics first (`/metrics`), tracing when there is more than one service, error tracking and an uptime pinger as pain dictates. |
 | Secrets | `.env`, `config.yaml` as `${VAR}` | Never a literal in code or config, never a build arg, never in an image layer. A secret that reaches git is rotated. Prod files `chmod 600`, owned by the app user. A secrets manager (Vault, a cloud KMS) is the graduation path, not day one; the loader's skip-if-set rule is what makes the swap invisible. |
-| Dependencies | fastgate's audit targets | `pip-audit`, `bun audit`, `cargo audit`, `govulncheck`, gitleaks on every gate once those targets are added. The `fastgate` skill's templates hold them. |
+| Dependencies | `fastgate vulnerabilities` and custom security checks | `fastgate vulnerabilities` checks every lockfile against OSV automatically (`vulnerabilities.fail-on` makes a finding stop the gate); add `govulncheck` for Go's standard library, and `gitleaks` or `bandit` as `custom` checks (`when: asked`) from the `fastgate` skill's templates. |
 
 ## AI and third-party keys
 

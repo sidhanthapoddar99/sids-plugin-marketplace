@@ -44,11 +44,11 @@ jobs:
       # (references/07_desktop.md). Uncomment both lines.
       # - name: Install GPUI's build packages
       #   run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential pkg-config cmake clang libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan1
-      # The version fastgate.toml was written for, so a new fastgate release never changes a run.
+      # The version .fastgate/fastgate.yaml was written for, so a new fastgate release never changes a run.
       - name: Install fastgate
         run: |
-          version=$(sed -nE 's/^min-version[[:space:]]*=[[:space:]]*"([0-9.]+)".*/\1/p' fastgate.toml)
-          [[ -n $version ]] || { echo "::error::fastgate.toml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
+          version=$(sed -nE "s/^min-version[[:space:]]*:[[:space:]]*[\"']?([0-9]+(\.[0-9]+)*)[\"']?[[:space:]]*(#.*)?$/\1/p" .fastgate/fastgate.yaml 2>/dev/null | head -1)
+          [[ -n $version ]] || { echo "::error::.fastgate/fastgate.yaml sets no min-version; set it up by the steps in its comments (the fastgate skill)"; exit 1; }
           curl -fsSL "https://raw.githubusercontent.com/sidhanthapoddar99/fastgate/v$version/install.sh" | sh -s -- --version "$version" --to "$HOME/.local/bin" --yes
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Set up the repo

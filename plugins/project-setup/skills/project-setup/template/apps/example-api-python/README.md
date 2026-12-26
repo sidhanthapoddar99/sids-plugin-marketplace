@@ -3,7 +3,7 @@
 Identity, business logic, everything that writes to Postgres. Owns auth and issues JWTs.
 
 Run from here: `uv sync && uv run uvicorn app.main:app --reload`. Reads the root `.env` (skip-if-set) and `config.yaml`. Run through `ctl dev api` so they are loaded.
-Env keys: see `config.yaml`. Test: `fastgate run api`, once fastgate is set up for it (the steps in the root `fastgate.toml`). fastgate starts a throwaway PostgreSQL for each pytest-xdist worker, so the development database is never touched.
+Env keys: see `config.yaml`. Test: `fastgate run api`, once fastgate is set up for it (the steps in `.fastgate/fastgate.yaml`). fastgate starts a throwaway PostgreSQL (`database.postgres` with `pg.sh`), and `tests/conftest.py` clones `start_data` for each pytest-xdist worker, so the development database is never touched.
 
 ## Layout
 

@@ -89,7 +89,7 @@ A desktop app runs on a person's machine, where there is no `.env` and no `confi
 
 ## Testing it
 
-- The app gets a boundary file with a Rust target, as any Rust app does (the `fastgate` skill): clippy, the type check and the tests.
+- The app gets a boundary file with `language: rust`, as any Rust app does (the `fastgate` skill): rustfmt, clippy, the type check and the tests come with the language.
 - `#[gpui::test]` runs a test with a `TestAppContext`, a GPUI with no window and no GPU, so a test drives entities and views and simulates keys on any CI runner.
 - Test the entities in `app/` hardest, because the behaviour lives there. A view's test checks what it shows for a given state and which action a key sends.
 - The CI gate builds for Linux only. The macOS and Windows builds first compile in the release workflow, so run it by hand (`gh workflow run release-desktop.yml`) after a change to platform code, before the version that carries it.

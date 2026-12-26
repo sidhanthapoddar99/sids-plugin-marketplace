@@ -2,7 +2,7 @@
 # test/e2e.sh — the browser suite. Bring up the whole stack with every port published, against a
 # THROWAWAY data dir and under its own compose project, run the browser suite in the first frontend
 # that has e2e/, tear it all down. Never touches data/ or the running dev data core. Run it through
-# fastgate, as an opt-in `command` target with this script as its command: `fastgate run e2e`.
+# fastgate, as a `custom` check with `when: asked` and this script as its command (for example `fastgate run web.e2e`).
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../common/_lib.sh"; cd "$CTL_ROOT"
 

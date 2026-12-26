@@ -42,6 +42,7 @@ Every repo takes this shape. A repo with one app and a repo with five apps look 
 ├── .env.template               # grouped environment contract; blank secrets, committed
 ├── .env                        # local values, gitignored; created by ctl setup
 ├── .worktrees/                 # every git worktree: the warm slots slot-<n>, gitignored. 13_worktree.md
+├── .fastgate/                  # fastgate config (starts with fastgate.yaml: the steps to set it up)
 ├── .mise.toml                  # tool version contract
 ├── .gitignore
 ├── .dockerignore
@@ -70,6 +71,7 @@ The root holds config, the brief, and folders. Never loose code. Before creating
 | `docs/` | Docs site, built with `agent-ks` | Exists only when this repo is the docs home. One product has one docs home: never an in-repo `docs/` and a docs repo both. To scaffold, tell the user to run `/agent-ks-config`; it is interactive, never chain into it. |
 | `memory/` | Optional. Agent working rules, one file per rule set | The rules start as a section of `AGENTS.md`. When that section outgrows one screen, they move here and `AGENTS.md` imports each file with `@memory/<file>.md`. |
 | `.env.template` / `.env` | One environment contract, grouped by kind with two-line hash headers | Commit the template; `ctl setup` creates the ignored `.env`. See `02_env.md`. |
+| `.fastgate/` | fastgate config | Starts with `fastgate.yaml` as comments only: the steps to set fastgate up from the `fastgate` skill (`19_testing.md`). |
 | `.mise.toml` | Tool version contract | Its `[env]` block puts the repo root on `PATH` (`_.path = ["{{config_root}}"]`), which is what makes `ctl` run bare. So `ctl` must stay the only executable at the root: a stray script there becomes a bare command. `mise trust` once per clone. |
 | `.gitignore` / `.dockerignore` | Ignore lists | Curated per ecosystem present. Tool config that spans the whole repo (`knip.json`) may sit at root; lint config for one ecosystem sits in the app (`biome.json`, `.oxlintrc.json`, `ruff` in `pyproject.toml`). |
 | `ctl` | The single entrypoint | Thin router into `scripts/`. |
