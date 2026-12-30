@@ -7,3 +7,4 @@
 dev: "--config base +expose_db --services postgres,redis,neo4j,seaweedfs"
 local: "--config base +expose_web"
 public: "--config base +public"
+prod-traefik: "--config base +traefik"

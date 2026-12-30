@@ -1,0 +1,15 @@
+# Modifier. A server behind Traefik: the edge (web) joins Traefik's Docker network, so Traefik reaches
+# it at http://${COMPOSE_PROJECT_NAME}-web:8080, a name no other stack on that network shares. Nothing is
+# published on the host. TLS, the domain and the router stay in Traefik's own configuration.
+# Needs TRAEFIK_NETWORK uncommented in .env, naming a network Traefik already joined; `ctl up` refuses
+# the modifier while it is blank (MODIFIER_REQUIRES in scripts/common/_lib.sh).
+services:
+  web:
+    networks:
+      default: {}
+      traefik:
+        aliases: ["${COMPOSE_PROJECT_NAME}-web"]
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK}

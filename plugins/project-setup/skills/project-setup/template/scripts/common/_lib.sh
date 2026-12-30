@@ -78,6 +78,7 @@ IMAGE_KEEP=2
 declare -A MODIFIER_REQUIRES=(
   [env_override]="DATABASE_URL REDIS_URL NEO4J_URL S3_ENDPOINT API_HOST API_PORT ENGINE_HOST ENGINE_PORT DASHBOARD_HOST DASHBOARD_PORT"
   [public]="PUBLIC_URL HTTP_PORT HTTPS_PORT"
+  [traefik]="TRAEFIK_NETWORK"   # ships commented out: only a server with Traefik sets it
   [expose_db]="POSTGRES_PORT REDIS_PORT NEO4J_BOLT_PORT S3_PORT"   # a blank port would publish a random one
 )
 
