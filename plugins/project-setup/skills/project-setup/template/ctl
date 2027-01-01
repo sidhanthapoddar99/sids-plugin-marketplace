@@ -73,7 +73,7 @@ ctl_help() {
   row "manage settings <…>"             "platform settings: list · get · set"
   printf '\n%sTesting%s (fastgate runs the tests and checks, in a worktree; more: fastgate --help)\n' "$C_B" "$C_RESET"
   row "fastgate gate [--delta <base>]"  "lint, type checks, tests and ctl check on your uncommitted changes · --delta main: the whole branch"
-  row "fastgate run [check] [--filter <name>]" "the tests alone: every one, one boundary or group, or the cases a name matches"
+  row "fastgate run [check …] [--filter <text>]" "the tests alone: every one, or all the checks you name in one command, or the cases a text matches"
   row "fastgate plan --changed <base>"  "what a run would cover, without running it"
   row "fastgate why <check>"            "why a check ran or was reused"
   row "fastgate last --failed"          "the last failure again, in full"

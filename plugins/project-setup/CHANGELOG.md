@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.38.3
+
+**The template's `AGENTS.md` and `ctl --help` say to name all checks in one `fastgate run`.** They showed one check, and agents ran ten checks as ten commands, one after another. That left most cores idle.
+
+### Moving a repo made from 0.38.2
+
+1. In `AGENTS.md`, take the line "Test what you change with one command …" from the template. Remove lines that say to run one check at a time.
+2. In `ctl`, take the row `fastgate run [check …] [--filter <text>]` from the template.
+
 ## 0.38.1
 
 **The release check tries again when a registry is busy, on every curl.** `scripts/release/published.sh` sends the answer's body to a file. Before, it went to `/dev/null`, and curl 8.5.0, the one on Ubuntu 24.04 and its GitHub runner, cannot retry with that: a single 429 or 5xx answer stopped the release with `answered HTTP 000`. Nothing was ever published twice.
