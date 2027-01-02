@@ -39,8 +39,10 @@ def state(
 def test_help_lists_the_common_fastgate_commands() -> None:
     text = ctl("--help").stdout
     testing = text[text.index("\nTesting"):text.index("\nConfiguration")]
-    for command in ("gate", "run", "plan", "why", "last --failed", "merge", "tui"):
+    for command in ("run", "plan", "why", "last --failed", "merge", "tui"):
         assert re.search(rf"^  fastgate {command}\b", testing, re.M), command
+    for gone in ("gate", "lint", "typecheck"):
+        assert f"fastgate {gone}" not in testing, gone
     assert "fastgate --help" in testing
 
 

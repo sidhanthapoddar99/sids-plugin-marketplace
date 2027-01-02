@@ -17,7 +17,7 @@ One paragraph: what this product is and which apps make it.
 - `ctl stop` — stop managed host processes and project containers, keeping data (`--dry-run` previews targets)
 - `ctl up` — full stack in docker; `ctl up preset <name>` runs a saved line from `docker/presets.yaml`
 - `ctl db migrate` — apply schema migrations (`ctl dev` also runs them on every launch)
-- `fastgate gate` — lint, type checks, tests and `ctl check` over your uncommitted changes (`--delta <base>` once work is committed); green here is the only definition of green
+- `fastgate run` — lint, type checks, tests and `ctl check` of the whole project; what did not change answers from its last pass (`--delta <base>` narrows it to your changes); green here is the only definition of green
 - `ctl worktree create <name>` — puts branch `<name>` in a warm slot, `.worktrees/slot-<n>`, and prints that path; `ctl worktree remove <name>` frees the slot once the branch is merged
 
 ## Commands
@@ -31,8 +31,8 @@ One paragraph: what this product is and which apps make it.
 | `ctl up preset [<name>]` · `ctl up set-preset` | run a saved `up` line · save one from the pickers |
 | `ctl db migrate [new "<msg>"]` | apply or create a migration |
 | `ctl manage ops\|settings` | the break-glass operator console |
-| `fastgate run [check] [--filter <name>]` | every suite, one boundary or group, or the tests a name matches |
-| `fastgate gate [--delta <base>]` · `fastgate merge <branch>` | every check on your changes · land a branch; more in `fastgate --help` |
+| `fastgate run [check …] [--filter <name>]` | every check, the ones you name, or the tests a name matches; `--only lint,types,tests,checks` takes some kinds |
+| `fastgate run --delta <base>` · `fastgate merge <branch>` | every check that your changes reach · land a branch; more in `fastgate --help` |
 | `ctl setup` · `ctl setup env` · `ctl check` · `ctl status` | create env files and deps · only `.env`, credentials and storage dirs · the repo contract · the doctor |
 | `ctl worktree create\|list\|remove\|trim` | named worktrees in `.worktrees/` on a pool of warm slots |
 

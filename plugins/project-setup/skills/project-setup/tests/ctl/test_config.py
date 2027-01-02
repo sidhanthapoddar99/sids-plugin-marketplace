@@ -53,7 +53,7 @@ def scaffold_check(root: Path, body: str) -> None:
 
 # A fastgate config set up as the fastgate skill's starter sets one up: the template ships only the
 # steps, as comments, so a test that needs a passing `ctl check` writes the set-up files itself.
-FASTGATE_CONFIG = "min-version: 0.9.2\n\ngate:\n  without: [lint, typecheck]\n"
+FASTGATE_CONFIG = "min-version: 0.12.0\n\ngate:\n  without: [lint, typecheck]\n"
 def set_up_fastgate(root: Path) -> None:
     (root / ".fastgate").mkdir(exist_ok=True)
     (root / ".fastgate/fastgate.yaml").write_text(FASTGATE_CONFIG)
@@ -100,11 +100,11 @@ def test_check_asks_only_that_fastgate_is_set_up_and_new_enough(tmp_path: Path) 
     assert run_worker(tmp_path, CHECK).returncode == 0
     (tmp_path / "apps/api/pyproject.toml").write_text('[project]\nname = "api"\n[tool.ruff]\n')
     assert run_worker(tmp_path, CHECK).returncode == 0, "the gate's rungs are fastgate's to judge"
-    for line in ("min-version: 0.9.3", 'min-version: "0.10.0"  # note', "min-version: '1.0.0'"):
+    for line in ("min-version: 0.12.1", 'min-version: "0.13.0"  # note', "min-version: '1.0.0'"):
         config.write_text(f"{line}\ngate:\n  without: [lint, typecheck]\n")
         assert run_worker(tmp_path, CHECK).returncode == 0, line
     config.write_text("min-version: 0.8.1\ngate:\n  without: [lint, typecheck]\n")
-    assert "min-version 0.8.1 is older than 0.9.2" in run_worker(tmp_path, CHECK).stderr
+    assert "min-version 0.8.1 is older than 0.12.0" in run_worker(tmp_path, CHECK).stderr
     config.write_text("gate:\n  without: [lint, typecheck]\n")
     assert ".fastgate/fastgate.yaml sets no min-version" in run_worker(tmp_path, CHECK).stderr
     config.unlink()

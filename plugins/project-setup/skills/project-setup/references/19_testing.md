@@ -23,7 +23,7 @@ Tests come in three sizes. Most are small, because a small test is fast and its 
 
 A review pass is different: a second person or model judges a finished state. `AGENTS.md` § Review passes records which passes the repo runs.
 
-**Green** means `fastgate gate` ended with exit 0 over the whole change. Exit 3 means a check could not run, so it proved nothing.
+**Green** means `fastgate run` ended with exit 0 over the whole change, without `--only`, a check's name or a filter. Exit 3 means a check could not run, so it proved nothing.
 
 ## What fastgate is
 

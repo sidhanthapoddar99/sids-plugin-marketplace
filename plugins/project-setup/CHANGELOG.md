@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.39.0
+
+**Breaking: the template needs fastgate 0.12.0, where one command checks everything: `fastgate run`.** `fastgate gate`, `fastgate lint` and `fastgate typecheck` check nothing any more. They exit 2 and name the new call.
+
+- `gate.yml`, the template's `AGENTS.md`, README and `ctl --help`, and the skill's pages use `fastgate run`.
+- `ctl check` asks for `min-version: 0.12.0` or newer. In an older fastgate `fastgate run` takes the tests alone, so a CI with the new call and an old version would be green without the lint and the types.
+
+### Moving a repo made from 0.38.3
+
+1. Run `fastgate update`, so that `fastgate --version` says 0.12.0 or newer.
+2. Set `min-version: 0.12.0` in `.fastgate/fastgate.yaml`, in the same commit as the next steps.
+3. Replace the old calls in `.github/workflows/`, `AGENTS.md`, the README, the hooks and `ctl`'s help:
+
+   | Old | New |
+   |---|---|
+   | `fastgate gate` | `fastgate run --delta HEAD` |
+   | `fastgate gate --delta <base>` | `fastgate run --delta <base>` |
+   | `fastgate gate --all` | `fastgate run` |
+   | `fastgate lint <check>`, `fastgate typecheck <check>` | `fastgate run <check>` |
+
+4. Take `scripts/config/_fastgate-rules.sh` and the two rows `fastgate run` of `ctl` from the template.
+5. Run `./ctl check` and `fastgate run`.
+
 ## 0.38.3
 
 **The template's `AGENTS.md` and `ctl --help` say to name all checks in one `fastgate run`.** They showed one check, and agents ran ten checks as ten commands, one after another. That left most cores idle.

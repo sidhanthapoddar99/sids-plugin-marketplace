@@ -16,7 +16,7 @@ A repo meets the pages in this order. Each stage adds to the one before and repl
 
 | Stage | What joins | Pages |
 |---|---|---|
-| Prototype | the template copy, the first `fastgate gate`, `ctl dev` | `00`–`09`, `11`, `19` |
+| Prototype | the template copy, the first `fastgate run`, `ctl dev` | `00`–`09`, `11`, `19` |
 | Parallel work | worktrees on warm slots, `fastgate merge` | `13`, `15` |
 | First deploy | the production checklist, the security review, the audit and image-build checks | `10`, `07`, `12` |
 | Production line | versions raised in a release commit, a version log, release builds that are small and fast, CI and publishing on GitHub | `15`, `16`; `project-release` `01`–`08` |
@@ -83,7 +83,7 @@ The fallback for a question no page covers. Each line points at the page that ow
 5. **Base is prod** (`09_ctl_docker.md`, `10_production.md`). A config (`compose.<name>.yaml`, `base` is the whole stack) has no ports and modifiers add exposure, because compose lists only union, so exposure can only be added, never removed.
 6. **Promote when shared, never before** (`11_conventions.md`). A thing moves up a scope at its second consumer, because a premature package is a second manifest to keep green for nothing.
 7. **Convergence is the design** (`05_frontend.md`). Tokens and a typography allowlist in `AGENTS.md` override `frontend-design` once they exist, because a bold new look on every page is drift, not design.
-8. **Green means a `fastgate gate` passed over the whole change** (`19_testing.md`). Its four kinds of check cost seconds. Every further one is the user's call, because a prototype pays for each on every commit.
+8. **Green means a `fastgate run` passed over the whole change** (`19_testing.md`). Its four kinds of check cost seconds. Every further one is the user's call, because a prototype pays for each on every commit.
 9. **Tool versions are `<version>` until resolved with the user** (`04_stack.md`). A version from memory is a guess that installs, so `ctl check` names every placeholder and `ctl setup` refuses to install while one remains. The few versions the template writes out, such as the migration image's Rust image and `sqlx-cli`, were current when the template was last updated, not a requirement: when you copy or update the template, move each to the current stable release from a live source without asking, and record the move.
 10. **The brief is the contract** (`11_conventions.md`). Every chosen variant and exception is recorded in `AGENTS.md`, because the skill is not always loaded and the brief is, and an audit compares against the brief. The brief holds current facts only, under the size `ctl check` enforces; plans and deferrals go in the tracker. `CLAUDE.md` beside it holds `@AGENTS.md`, so Claude Code and Codex read one text.
 11. **One gate per merge, versions in a release commit** (`15_releases.md`). `fastgate merge` lands a branch: it gates the merged tree once and moves the default branch. A version is raised in a release commit, and CI publishes it. Every other commit leaves versions alone, because people receive a release, not a commit.
